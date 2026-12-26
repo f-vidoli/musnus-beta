@@ -18,6 +18,7 @@ pub struct Settings {
     pub public_address: String,
     pub registration: Registration,
     pub enabled_modules: Vec<String>,
+    pub module_install: ModuleInstall,
 }
 
 impl Default for Settings {
@@ -30,6 +31,7 @@ impl Default for Settings {
             public_address: String::new(),
             registration: Registration::Open,
             enabled_modules: Vec::new(),
+            module_install: ModuleInstall::Admin,
         }
     }
 }
@@ -39,6 +41,21 @@ impl Default for Settings {
 pub enum Registration {
     Open,
     Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModuleInstall {
+    /// Only admins may install modules (the safe default).
+    Admin,
+    /// Any valid key may install modules (trusted networks only).
+    AnyUser,
+}
+
+impl Default for ModuleInstall {
+    fn default() -> Self {
+        Self::Admin
+    }
 }
 
 impl Default for Registration {
@@ -97,6 +114,7 @@ impl Settings {
             "public_address": self.public_address,
             "registration": self.registration,
             "enabled_modules": self.enabled_modules,
+            "module_install": self.module_install,
         })
     }
 }

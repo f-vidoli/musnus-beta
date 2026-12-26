@@ -3,6 +3,7 @@
 use super::*;
 use crate::auth::{authenticate, authenticate_optional};
 use crate::modules::{self, ModuleRow};
+use crate::settings::ModuleInstall;
 use super::events::event_board_path;
 use crate::state::AppState;
 use crate::error::AppError;
@@ -213,6 +214,11 @@ pub async fn install_module(
     Json(payload): Json<InstallRequest>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let key = auth.0.clone();
+    if app.settings.module_install == ModuleInstall::Admin && !key.has("admin") {
+        return Err(AppError::forbidden(
+            "module installation requires admin; set module_install = \"any_user\" to allow trusted networks",
+        ));
+    }
     let replacing = payload.replace == Some(true);
     let info = if replacing {
         modules::install_replace(&app, &payload.url, payload.subdir.as_deref(), &key.label).await?

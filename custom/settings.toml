@@ -22,5 +22,9 @@ public_address = ""
 # "open" allows self-registration; "closed" requires an existing admin to add users.
 registration = "open"
 
+# Module installation: "admin" requires an admin key (safe default);
+# "any_user" allows any valid key and should only be used on trusted networks.
+module_install = "admin"
+
 # Modules to enable. Empty means all built-in modules that are enabled by default.
 enabled_modules = []

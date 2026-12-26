@@ -6,4 +6,5 @@ accent_color = ""
 language = "en"
 public_address = ""
 registration = "open"
+module_install = "admin"
 enabled_modules = []
