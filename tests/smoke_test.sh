@@ -46,7 +46,7 @@ else
 fi
 
 mkdir -p "$TMP/data"
-MUSNS_RUN_BOT=0 TELEGRAM_BOT_TOKEN=smoketoken "$BIN" --addr 127.0.0.1:$PORT --data "$TMP/data" --db "$TMP/data/mu.db" \
+MUSNS_RUN_BOT=0 TELEGRAM_BOT_TOKEN=smoketoken "$BIN" --root "$ROOT" --addr 127.0.0.1:$PORT --data "$TMP/data" --db "$TMP/data/mu.db" \
   >"$TMP/server.log" 2>&1 &
 SERVER_PID=$!
 

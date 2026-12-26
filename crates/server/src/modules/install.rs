@@ -432,7 +432,7 @@ pub async fn install_replace(
         .await,
     };
 
-    installed.map_err(|_| AppError::internal("install task failed"))
+    installed
 }
 
 async fn replace_extracted(
