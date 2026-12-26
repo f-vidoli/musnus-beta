@@ -70,7 +70,7 @@ ALICE_TOKEN=$(echo "$REGISTER" | jq -r '.token')
 check_json "registered user can read private" \
   '.ok == true' "$(curl -s "$BASE/api/entries?visibility=private" -H "Authorization: Bearer $ALICE_TOKEN")"
 check_json "registered user can subscribe" \
-  '.ok == true' "$(curl -s -X POST "$BASE/api/subscriptions/card" -H "Authorization: Bearer $ALICE_TOKEN")"
+  '.ok == true' "$(curl -s -X POST "$BASE/api/subscriptions/counter" -H "Authorization: Bearer $ALICE_TOKEN")"
 check_json "registered user can create private entry" \
   '.ok == true and .entry.visibility == "private"' "$(curl -s -X POST "$BASE/api/entries" \
   -H "Authorization: Bearer $ALICE_TOKEN" \
@@ -400,11 +400,12 @@ install_repl() {
 REPL_ID=$(curl -s "$BASE/api/modules" -H "Authorization: Bearer $ADMIN" | jq -r '.modules[] | select(.name=="smoke-repl") | .id')
 REPL_CALL() { curl -s -X POST "$BASE/api/modules/smoke-repl/call" -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' -d "$1"; }
 
-REPL_INSTALL=$(install_repl "$TMP/repl-v1.tar.gz" false)
+REPL_INSTALL=$(install_repl "file://$TMP/repl-v1.tar.gz" false)
 check_json "replace setup: install v1" '.ok == true and .module.name == "smoke-repl"' "$REPL_INSTALL"
+REPL_ID=$(curl -s "$BASE/api/modules" -H "Authorization: Bearer $ADMIN" | jq -r '.modules[] | select(.name=="smoke-repl") | .id')
 REPL_CALL '{"function":"reset","args":{}}' >/dev/null
 REPL_CALL '{"function":"increment","args":{}}' >/dev/null
-REPL_GOOD=$(install_repl "$TMP/repl-v2.tar.gz" true)
+REPL_GOOD=$(install_repl "file://$TMP/repl-v2.tar.gz" true)
 check_json "replace: good build succeeds" '.ok == true' "$REPL_GOOD"
 REPL_ID2=$(curl -s "$BASE/api/modules" -H "Authorization: Bearer $ADMIN" | jq -r '.modules[] | select(.name=="smoke-repl") | .id')
 if [ "$REPL_ID" != "$REPL_ID2" ]; then fail "replace changed the module id ($REPL_ID -> $REPL_ID2)"; fi

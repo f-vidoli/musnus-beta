@@ -45,19 +45,42 @@ fn ensure_sdk_dependency(dest: &Path, repo_root: &Path) {
         return;
     };
     let relative = &line[start..start + relative_len];
-    if dest.join(relative).join("Cargo.toml").is_file() {
-        return;
+    let local = dest.join(relative);
+    let inside = !relative.starts_with('/') && !relative.split('/').any(|part| part == "..");
+    if inside {
+        // Replace a stub/old SDK next to the module so builds use this
+        // checkout's musns-sdk; the manifest path already points here.
+        let _ = std::fs::remove_dir_all(&local);
+        let _ = copy_sdk(&repo_root.join("sdk/rust"), &local);
+    } else if !local.join("Cargo.toml").is_file() {
+        let absolute = repo_root.join("sdk/rust");
+        let rewritten = text.replacen(
+            &format!("path = \"{relative}\""),
+            &format!("path = \"{}\"", absolute.display()),
+            1,
+        );
+        let _ = std::fs::write(manifest, rewritten);
     }
-    let absolute = repo_root.join("sdk/rust");
-    let rewritten = text.replacen(
-        &format!("path = \"{relative}\""),
-        &format!("path = \"{}\"", absolute.display()),
-        1,
-    );
-    let _ = std::fs::write(manifest, rewritten);
+}
+
+fn copy_sdk(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let target = dst.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_sdk(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(&entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 fn build_command(manifest: &Manifest, dest: &Path, repo_root: &Path) -> Option<String> {
+    // A seeded or installed module may carry an empty sdk/rust stub; point its
+    // dependency at the SDK in this checkout before building.
+    ensure_sdk_dependency(dest, repo_root);
     let configured = manifest
         .build
         .as_ref()

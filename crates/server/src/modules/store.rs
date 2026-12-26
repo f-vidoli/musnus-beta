@@ -173,6 +173,13 @@ pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
                 continue;
             }
             copy_dir(&entry.path(), &modules_dir.join(entry.file_name()))?;
+            // Some built-in modules carry an empty sdk/rust stub. Fill it from
+            // this checkout so their relative SDK path builds from --data.
+            let stub = modules_dir.join(entry.file_name()).join("sdk/rust");
+            if !stub.join("Cargo.toml").is_file() {
+                let _ = std::fs::remove_dir_all(&stub);
+                copy_dir(&app.repo_root.join("sdk/rust"), &stub)?;
+            }
         }
         std::fs::write(&marker, "1")?;
     }

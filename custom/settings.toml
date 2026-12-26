@@ -26,5 +26,4 @@ registration = "open"
 # "any_user" allows any valid key and should only be used on trusted networks.
 module_install = "admin"
 
-# Modules to enable. Empty means all built-in modules that are enabled by default.
-enabled_modules = []
+# Modules to enable. Delete this line to enable every built-in module.
