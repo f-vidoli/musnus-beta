@@ -49,7 +49,7 @@ fn serve(app: &AppState, name: &str, rest: &str) -> Response {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     }
 
-    let base = app.data_dir.join("modules").join(name);
+    let base = app.modules_dir.join(name);
     if !base.is_dir() {
         return (StatusCode::NOT_FOUND, "output module not found").into_response();
     }

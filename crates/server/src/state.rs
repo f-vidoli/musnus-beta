@@ -13,6 +13,8 @@ pub struct AppState {
     pub pool: DbPool,
     /// Directory holding installed modules and temporary install archives.
     pub data_dir: PathBuf,
+    /// Directory holding installed modules (defaults to `<data>/modules`).
+    pub modules_dir: PathBuf,
     /// Repository root.
     pub repo_root: PathBuf,
     /// Directory containing the static site HTML/JS/CSS.

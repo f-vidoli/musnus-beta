@@ -469,6 +469,8 @@ curl -X POST http://127.0.0.1:8787/api/modules/install   -H "Authorization: Bear
 
 The installer downloads a tarball, extracts it, finds the manifest, builds Rust inputs, copies outputs, and registers the module. GitHub repo/tree URLs, direct tar URLs and `file://` archives are supported. Public GitHub repos only (the tarball endpoint is unauthenticated); private repos need a different download strategy.
 
+Installed modules live in `<data>/modules` by default. Pass `--modules-dir <dir>` or set `MUSNS_MODULES_DIR` to use a custom folder; installs, updates, replacements, outputs and startup seeding all use that folder. The default site directory is `<modules-dir>/site` unless `--site` is given.
+
 Manual/development options:
 
 1. Put the module under `data/modules/<name>` (or `outputs/<name>`) with `"builtin": true`, build the binary, and restart the server. Startup scans these folders.

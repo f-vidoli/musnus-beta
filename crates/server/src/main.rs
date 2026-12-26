@@ -32,6 +32,7 @@ Options:
   --db <path>       SQLite database path (default: <root>/data/mu.db)
   --site <dir>      static site directory (default: <data>/modules/site)
   --data <dir>      data/modules and temp directory (default: <root>/data)
+  --modules-dir <dir>  installed module folder (default: <data>/modules)
   --help            show this help
 
 Environment overrides: MUSNS_ADDR, MUSNS_DB, MUSNS_SITE, MUSNS_DATA, MUSNS_PUBLIC_URL
@@ -266,6 +267,7 @@ async fn main() -> anyhow::Result<()> {
     let mut db: Option<PathBuf> = None;
     let mut site: Option<PathBuf> = None;
     let mut data: Option<PathBuf> = None;
+    let mut modules_dir: Option<PathBuf> = None;
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut index = 0;
@@ -280,6 +282,9 @@ async fn main() -> anyhow::Result<()> {
             "--db" => db = Some(PathBuf::from(next_value(&args, &mut index)?)),
             "--site" => site = Some(PathBuf::from(next_value(&args, &mut index)?)),
             "--data" => data = Some(PathBuf::from(next_value(&args, &mut index)?)),
+            "--modules-dir" => {
+                modules_dir = Some(PathBuf::from(next_value(&args, &mut index)?))
+            }
             other => {
                 eprintln!("unknown argument: {other}");
                 print_help();
@@ -291,14 +296,17 @@ async fn main() -> anyhow::Result<()> {
 
     // Resolve defaults after parsing so --data and --db can override each other.
     let data = data.unwrap_or_else(|| root.join("data"));
-    let site = site.unwrap_or_else(|| data.join("modules").join("site"));
+    let modules_dir = modules_dir
+        .or_else(|| std::env::var("MUSNS_MODULES_DIR").ok().map(PathBuf::from))
+        .unwrap_or_else(|| data.join("modules"));
+    let site = site.unwrap_or_else(|| modules_dir.join("site"));
     let db = db.unwrap_or_else(|| data.join("mu.db"));
 
     if let Some(parent) = db.parent() {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::create_dir_all(&data)?;
-    std::fs::create_dir_all(data.join("modules"))?;
+    std::fs::create_dir_all(&modules_dir)?;
 
     // Create the database/schema and the connection pool before seeding state.
     let pool = db::init(&db)?;
@@ -335,6 +343,7 @@ async fn main() -> anyhow::Result<()> {
     let app_state = AppState {
         pool,
         data_dir: data.clone(),
+        modules_dir: modules_dir.clone(),
         repo_root: root.clone(),
         site_dir: site.clone(),
         api_url: std::env::var("MUSNS_PUBLIC_URL").unwrap_or_else(|_| {
@@ -383,7 +392,7 @@ async fn main() -> anyhow::Result<()> {
                     .env("TELEGRAM_BOT_TOKEN", &app_state.bot_token)
                     .env(
                         "MUSNS_PERSONALITY",
-                        data.join("modules/telegram/personality.json"),
+                        modules_dir.join("telegram/personality.json"),
                     )
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::inherit())
@@ -426,7 +435,7 @@ async fn main() -> anyhow::Result<()> {
     println!("  site:     {}", site.display());
     println!(
         "  outputs:  /outputs/<name>/  (installed modules in {})",
-        data.join("modules").display()
+        modules_dir.display()
     );
     println!("  api:      /api");
     println!();

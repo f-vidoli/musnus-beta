@@ -224,7 +224,7 @@ pub async fn remove_module(
     require(&key, "admin")?;
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
-    let expected = app.data_dir.join("modules").join(&row.name);
+    let expected = app.modules_dir.join(&row.name);
     if std::path::Path::new(&row.source) == expected.as_path() && expected.is_dir() {
         std::fs::remove_dir_all(&expected)?;
     }

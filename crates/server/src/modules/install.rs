@@ -382,7 +382,7 @@ pub async fn install(
 ) -> Result<ModuleInfo, AppError> {
     let staged = stage_module(app, url, subdir).await?;
     let pool = app.pool.clone();
-    let dest_root = app.data_dir.join("modules");
+    let dest_root = app.modules_dir.clone();
     let repo_root = app.repo_root.clone();
     let requester = requester.to_string();
 
@@ -405,7 +405,7 @@ pub async fn install_replace(
 ) -> Result<ModuleInfo, AppError> {
     let staged = stage_module(app, url, subdir).await?;
     let pool = app.pool.clone();
-    let dest_root = app.data_dir.join("modules");
+    let dest_root = app.modules_dir.clone();
     let repo_root = app.repo_root.clone();
     let requester = requester.to_string();
 

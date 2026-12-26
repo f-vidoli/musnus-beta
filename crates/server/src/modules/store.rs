@@ -161,7 +161,7 @@ fn upsert_module(
 }
 pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
     let conn = app.pool.get()?;
-    let modules_dir = app.data_dir.join("modules");
+    let modules_dir = app.modules_dir.clone();
     std::fs::create_dir_all(&modules_dir)?;
 
     let defaults = app.repo_root.join("data").join("modules");
