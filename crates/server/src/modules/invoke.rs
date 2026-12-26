@@ -3,7 +3,8 @@
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::settings::Settings;
-use super::build::truncate;
+use super::build::{build_input, truncate};
+use super::manifest::Manifest;
 use super::store::{is_executable_input, resolve_module, ModuleRow};
 use crate::db::now;
 use rusqlite::{params, Connection};
@@ -47,7 +48,7 @@ pub async fn invoke(
     // subprocess call. A module often calls back into the API to publish its
     // result; holding a pooled connection here can exhaust the pool when
     // several calls overlap, deadlocking every wait until the 20s timeout.
-    let (row, dir, executable) = {
+    let (row, dir) = {
         let conn = app.pool.get()?;
         let row = resolve_module(&conn, target)?;
 
@@ -59,17 +60,20 @@ pub async fn invoke(
         if row.enabled == 0 || !module_enabled(&app.settings, &row.name) {
             return Err(AppError::forbidden("module is disabled"));
         }
-
-        let dir = PathBuf::from(&row.source);
-        let executable = dir.join(&row.entrypoint);
-        if !executable.is_file() {
-            return Err(AppError::bad_gateway(format!(
-                "module executable not found: {}",
-                executable.display()
-            )));
-        }
-        (row, dir, executable)
+        (row.clone(), PathBuf::from(&row.source))
     };
+    // Build the module (cached by cargo) so the entrypoint is current even for
+    // seeded/installed modules whose build output was never produced or is stale.
+    let manifest: Manifest = serde_json::from_str(&row.manifest)
+        .map_err(|err| AppError::internal(format!("stored manifest for '{}' is invalid: {err}", row.name)))?;
+    let entrypoint = build_input(&dir, &manifest, &app.repo_root).await?;
+    let executable = dir.join(entrypoint);
+    if !executable.is_file() {
+        return Err(AppError::bad_gateway(format!(
+            "module executable not found: {}",
+            executable.display()
+        )));
+    }
 
     let request = json!({
         "id": 1,
