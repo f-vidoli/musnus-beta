@@ -1,7 +1,7 @@
 //! Entry read/write endpoints.
 
 use super::*;
-use crate::auth::authenticate;
+use super::Auth;
 use crate::state::AppState;
 use crate::error::AppError;
 use axum::{
@@ -64,7 +64,7 @@ pub struct UpdateInput {
 }
 pub async fn list_entries(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Query(params): Query<ListParams>,
 ) -> Result<Json<Value>, AppError> {
     // Default to the public feed; private/all are authorization-gated below.
@@ -72,7 +72,7 @@ pub async fn list_entries(
     match visibility.as_str() {
         "public" => {}
         "private" | "all" => {
-            let key = authenticate(&app.pool, &headers)?;
+            let key = auth.0.clone();
             require(&key, "read:private")?;
         }
         _ => {
@@ -115,7 +115,7 @@ pub async fn list_entries(
 }
 pub async fn get_entry(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let conn = app.pool.get()?;
@@ -129,7 +129,7 @@ pub async fn get_entry(
 
     // Check visibility after the row is loaded so public entries need no key.
     if entry.visibility == "private" {
-        let key = authenticate(&app.pool, &headers)?;
+        let key = auth.0.clone();
         require(&key, "read:private")?;
     }
 
@@ -137,10 +137,10 @@ pub async fn get_entry(
 }
 pub async fn create_entry(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(input): Json<EntryInput>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "write:entries")?;
 
     let visibility = input.visibility.unwrap_or_else(|| "public".to_string());
@@ -168,11 +168,11 @@ pub async fn create_entry(
 }
 pub async fn update_entry(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(id): Path<i64>,
     Json(input): Json<UpdateInput>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "write:entries")?;
 
     if input.title.is_none() && input.body.is_none() && input.visibility.is_none() {
@@ -212,10 +212,10 @@ pub async fn update_entry(
 }
 pub async fn delete_entry(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "write:entries")?;
 
     let conn = app.pool.get()?;

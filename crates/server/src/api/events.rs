@@ -1,7 +1,7 @@
 //! Module event boards and feed publishing.
 
 use super::*;
-use crate::auth::authenticate;
+use super::{Auth, OptionalAuth};
 use crate::modules::{self};
 use super::puppets::upsert_latest_feed_entry;
 use crate::state::AppState;
@@ -97,9 +97,13 @@ fn modified_seconds(path: &std::path::Path) -> Option<i64> {
 }
 pub async fn list_events(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: OptionalAuth,
 ) -> Result<Json<Value>, AppError> {
-    let admin = caller_is_admin(&app.pool, &headers);
+    let admin = auth
+        .0
+        .as_ref()
+        .map(|key| key.has("admin"))
+        .unwrap_or(false);
     let conn = app.pool.get()?;
     let mut statement =
         conn.prepare("SELECT id, name, kind, puppet, developer FROM modules ORDER BY name")?;
@@ -157,11 +161,11 @@ pub async fn list_events(
 }
 pub async fn publish_event(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
     Json(payload): Json<EventInput>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "write:entries")?;
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;

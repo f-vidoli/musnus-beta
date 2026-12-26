@@ -1,7 +1,7 @@
 //! The combined public/personalized feed.
 
 use super::*;
-use crate::auth::authenticate_optional;
+use super::OptionalAuth;
 use crate::state::AppState;
 use crate::error::AppError;
 use axum::{
@@ -73,9 +73,9 @@ fn query_feed(
 }
 pub async fn list_feed(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: OptionalAuth,
 ) -> Result<Json<Value>, AppError> {
-    let principal = authenticate_optional(&app.pool, &headers)?;
+    let principal = auth.0.clone();
     let include_hidden = principal
         .as_ref()
         .map(|key| key.has("admin"))

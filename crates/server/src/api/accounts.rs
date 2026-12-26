@@ -1,9 +1,10 @@
 //! Account, session, and login endpoints.
 
 use super::*;
+use super::Auth;
 use crate::state::AppState;
 use crate::auth::{
-    authenticate, create_session, create_user as create_user_account,
+    create_session, create_user as create_user_account,
     login as login_user, logout as logout_session, Key, SESSION_COOKIE,
 };
 use crate::error::AppError;
@@ -99,7 +100,6 @@ pub async fn login_handler(
 }
 pub async fn register(
     State(app): State<AppState>,
-    _headers: HeaderMap,
     Json(payload): Json<RegisterRequest>,
 ) -> Result<Response, AppError> {
     let conn = app.pool.get()?;
@@ -131,10 +131,10 @@ pub async fn register(
 }
 pub async fn create_user_handler(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(payload): Json<CreateUserRequest>,
 ) -> Result<Json<Value>, AppError> {
-    let admin = authenticate(&app.pool, &headers)?;
+    let admin = auth.0.clone();
     require(&admin, "admin")?;
     let key = create_user_account(
         &app.pool,
@@ -146,9 +146,9 @@ pub async fn create_user_handler(
 }
 pub async fn list_users(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let admin = authenticate(&app.pool, &headers)?;
+    let admin = auth.0.clone();
     require(&admin, "admin")?;
     let conn = app.pool.get()?;
     let mut statement =
@@ -178,9 +178,10 @@ pub async fn list_users(
 }
 pub async fn logout_handler(
     State(app): State<AppState>,
+    auth: Auth,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     if key.is_user() {
         let token = crate::auth::token_from_headers(&headers)
             .ok_or_else(|| AppError::forbidden("missing session token"))?;
@@ -190,9 +191,9 @@ pub async fn logout_handler(
 }
 pub async fn create_link_code_handler(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     let Some(user_id) = key.user_id else {
         return Err(AppError::forbidden(
             "sign in with a user account to generate a Telegram sync code",
@@ -208,10 +209,10 @@ pub async fn create_link_code_handler(
 }
 pub async fn redeem_link_code_handler(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(payload): Json<LinkCodeRequest>,
 ) -> Result<Json<Value>, AppError> {
-    let caller = authenticate(&app.pool, &headers)?;
+    let caller = auth.0.clone();
     if !caller.has("bot:token") && !caller.has("admin") {
         return Err(AppError::forbidden("missing bot:token scope"));
     }

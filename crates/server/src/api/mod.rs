@@ -20,7 +20,8 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::{
-    http::{HeaderMap, StatusCode},
+    extract::FromRequestParts,
+    http::{request::Parts, HeaderMap, StatusCode},
     routing::{delete, get, post}, Router,
 };
 use rusqlite::params;
@@ -36,6 +37,35 @@ pub use events::replace_last_board_section;
 pub use modules::{CallRequest, InstallRequest};
 pub use variables::{VariableInput, VariableSubscriptionInput};
 
+
+/// Authenticated principal extracted from the request headers.
+///
+/// Replaces the repeated `authenticate(pool, &headers)` calls in handlers.
+pub struct Auth(pub Key);
+
+impl FromRequestParts<AppState> for Auth {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        Ok(Auth(crate::auth::authenticate(&state.pool, &parts.headers)?))
+    }
+}
+
+/// Optional authenticated principal: `None` when no valid credential is sent.
+pub struct OptionalAuth(pub Option<Key>);
+
+impl FromRequestParts<AppState> for OptionalAuth {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(OptionalAuth(
+            crate::auth::authenticate_optional(&state.pool, &parts.headers)?,
+        ))
+    }
+}
 
 /// Scope check with a useful error naming the key and missing scope.
 pub fn require(key: &Key, scope: &str) -> Result<(), AppError> {

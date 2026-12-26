@@ -1,6 +1,6 @@
 //! Manifest-only puppets and their external JSON state.
 
-use crate::auth::authenticate;
+use super::Auth;
 use crate::modules::{self};
 use crate::state::AppState;
 use crate::error::AppError;
@@ -25,10 +25,10 @@ pub struct PuppetMoveInput {
 }
 pub async fn get_puppet(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let _key = authenticate(&app.pool, &headers)?;
+    let _key = auth.0.clone();
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     if row.puppet == 0 {
@@ -52,11 +52,11 @@ pub async fn get_puppet(
 }
 pub async fn update_puppet(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
     Json(payload): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
-    let _key = authenticate(&app.pool, &headers)?;
+    let _key = auth.0.clone();
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     if row.puppet == 0 {
@@ -76,9 +76,9 @@ pub async fn update_puppet(
 }
 pub async fn list_puppets(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let _key = authenticate(&app.pool, &headers)?;
+    let _key = auth.0.clone();
     let conn = app.pool.get()?;
     let mut statement = conn.prepare("SELECT id FROM modules WHERE puppet = 1 ORDER BY name")?;
     let ids = statement
@@ -108,11 +108,11 @@ pub async fn list_puppets(
 }
 pub async fn move_puppet(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
     Json(payload): Json<PuppetMoveInput>,
 ) -> Result<Json<Value>, AppError> {
-    let _key = authenticate(&app.pool, &headers)?;
+    let _key = auth.0.clone();
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     if row.puppet == 0 {

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::state::AppState;
-use crate::auth::authenticate;
+use super::Auth;
 use super::accounts::principal_json;
 use super::require_bot_token;
 use crate::error::AppError;
@@ -30,10 +30,10 @@ pub struct BotLogoutRequest {
 }
 pub async fn bot_link(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(payload): Json<BotLinkRequest>,
 ) -> Result<Json<Value>, AppError> {
-    let caller = authenticate(&app.pool, &headers)?;
+    let caller = auth.0.clone();
     require_bot_token(&caller)?;
     let (key, token) = crate::auth::redeem_link_code(&app.pool, &payload.code)?;
     let user_id = key
@@ -44,10 +44,10 @@ pub async fn bot_link(
 }
 pub async fn bot_remember_session(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(payload): Json<BotSessionRequest>,
 ) -> Result<Json<Value>, AppError> {
-    let caller = authenticate(&app.pool, &headers)?;
+    let caller = auth.0.clone();
     require_bot_token(&caller)?;
     let key = crate::auth::authenticate_token(&app.pool, &payload.token)?;
     let user_id = key
@@ -63,10 +63,10 @@ pub async fn bot_remember_session(
 }
 pub async fn bot_logout(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(payload): Json<BotLogoutRequest>,
 ) -> Result<Json<Value>, AppError> {
-    let caller = authenticate(&app.pool, &headers)?;
+    let caller = auth.0.clone();
     require_bot_token(&caller)?;
     let removed = crate::auth::remove_telegram_chat(&app.pool, payload.chat_id)?;
     let _ = crate::auth::logout(&app.pool, &payload.token);
@@ -74,9 +74,9 @@ pub async fn bot_logout(
 }
 pub async fn bot_sessions(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let caller = authenticate(&app.pool, &headers)?;
+    let caller = auth.0.clone();
     require_bot_token(&caller)?;
     let links = crate::auth::linked_telegram_chats(&app.pool)?;
     let mut sessions = Vec::with_capacity(links.len());
@@ -95,9 +95,9 @@ pub async fn bot_sessions(
 }
 pub async fn bot_token(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require_bot_token(&key)?;
     if app.bot_token.is_empty() {
         return Err(AppError::service_unavailable(

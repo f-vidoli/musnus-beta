@@ -1,7 +1,7 @@
 //! Named variables and their module subscriptions.
 
 use super::*;
-use crate::auth::authenticate;
+use super::Auth;
 use crate::modules::{self};
 use crate::state::AppState;
 use crate::error::AppError;
@@ -83,9 +83,9 @@ fn trigger_variable_subscriptions(app: &AppState, name: &str, value: &str) -> Ve
 }
 pub async fn list_variables(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require_variable_scope(&key, false)?;
     let conn = app.pool.get()?;
     let mut statement =
@@ -110,10 +110,10 @@ pub async fn list_variables(
 }
 pub async fn create_variable(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(input): Json<VariableInput>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require_variable_scope(&key, true)?;
     let name = input.name.trim();
     if name.is_empty() || name.len() > 128 || name.chars().any(|ch| ch.is_control()) {
@@ -174,10 +174,10 @@ pub async fn create_variable(
 }
 pub async fn get_variable(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(name): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require_variable_scope(&key, false)?;
     let conn = app.pool.get()?;
     let row = conn
@@ -206,10 +206,10 @@ pub async fn get_variable(
 }
 pub async fn list_variable_subscriptions(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(name): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require_variable_scope(&key, false)?;
     let conn = app.pool.get()?;
     let mut statement = conn.prepare(
@@ -236,11 +236,11 @@ pub async fn list_variable_subscriptions(
 }
 pub async fn add_variable_subscription(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(name): Path<String>,
     Json(input): Json<VariableSubscriptionInput>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require_variable_scope(&key, true)?;
     let conn = app.pool.get()?;
     let variable_id: i64 = conn
@@ -291,11 +291,11 @@ pub async fn add_variable_subscription(
 }
 pub async fn remove_variable_subscription(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(name): Path<String>,
     Json(input): Json<VariableSubscriptionInput>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require_variable_scope(&key, true)?;
     let conn = app.pool.get()?;
     let variable_id: i64 = conn

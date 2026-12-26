@@ -42,9 +42,13 @@ fn caller_is_admin(pool: &crate::db::DbPool, headers: &HeaderMap) -> bool {
 }
 pub async fn list_modules(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: OptionalAuth,
 ) -> Result<Json<Value>, AppError> {
-    let admin = caller_is_admin(&app.pool, &headers);
+    let admin = auth
+        .0
+        .as_ref()
+        .map(|key| key.has("admin"))
+        .unwrap_or(false);
     let conn = app.pool.get()?;
     let mut statement = conn.prepare(&format!(
         "SELECT {} FROM modules ORDER BY name",
@@ -91,10 +95,14 @@ pub async fn list_modules(
 }
 pub async fn get_module_manifest(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: OptionalAuth,
     Path(target): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let admin = caller_is_admin(&app.pool, &headers);
+    let admin = auth
+        .0
+        .as_ref()
+        .map(|key| key.has("admin"))
+        .unwrap_or(false);
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     if modules::is_hidden(&row) && !admin {
@@ -106,6 +114,7 @@ pub async fn get_module_manifest(
 pub async fn call_module(
     State(app): State<AppState>,
     headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
     Query(query): Query<HashMap<String, String>>,
     Json(payload): Json<CallRequest>,
@@ -118,7 +127,7 @@ pub async fn call_module(
         .map(str::to_string)
         .or_else(|| query.get("frontend").cloned())
         .or(payload.frontend);
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "call:modules")?;
 
     {
@@ -147,10 +156,10 @@ pub async fn call_module(
 }
 pub async fn module_invocations(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "admin")?;
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
@@ -200,10 +209,10 @@ pub async fn module_invocations(
 }
 pub async fn install_module(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Json(payload): Json<InstallRequest>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     let replacing = payload.replace == Some(true);
     let info = if replacing {
         modules::install_replace(&app, &payload.url, payload.subdir.as_deref(), &key.label).await?
@@ -217,10 +226,10 @@ pub async fn install_module(
 }
 pub async fn remove_module(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "admin")?;
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
@@ -242,10 +251,10 @@ pub async fn remove_module(
 }
 pub async fn update_module(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     require(&key, "admin")?;
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;

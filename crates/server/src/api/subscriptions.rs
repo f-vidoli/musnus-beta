@@ -1,7 +1,7 @@
 //! Module and variable subscription endpoints.
 
 use super::*;
-use crate::auth::authenticate;
+use super::Auth;
 use super::accounts::principal_json;
 use crate::modules::{self, ModuleRow};
 use crate::state::AppState;
@@ -53,18 +53,18 @@ fn delete_subscription(
 }
 pub async fn get_me(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     let mut value = principal_json(&key, None);
     value["ok"] = serde_json::json!(true);
     Ok(Json(value))
 }
 pub async fn list_subscriptions(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     let conn = app.pool.get()?;
     let (table, owner, column) = match key.user_id {
         Some(user_id) => ("user_subscriptions", user_id, "user_id"),
@@ -88,10 +88,10 @@ pub async fn list_subscriptions(
 }
 pub async fn add_subscription(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     if modules::is_hidden(&row) {
@@ -116,10 +116,10 @@ pub async fn add_subscription(
 }
 pub async fn remove_subscription(
     State(app): State<AppState>,
-    headers: HeaderMap,
+    auth: Auth,
     Path(target): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let key = authenticate(&app.pool, &headers)?;
+    let key = auth.0.clone();
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     let info = modules::module_info(&row)?;
