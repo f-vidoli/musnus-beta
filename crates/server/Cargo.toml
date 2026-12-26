@@ -27,6 +27,10 @@ anyhow.workspace = true
 argon2.workspace = true
 rand_core.workspace = true
 
+[dev-dependencies]
+# The integration tests call the JSON API; enable ureq's json helper for them.
+ureq = { version = "2.12", features = ["json"] }
+
 [features]
 # Default builds link the system SQLite, keeping the binary small. Pass
 # --features bundled-sqlite for a self-contained SQLite build (larger binary).
