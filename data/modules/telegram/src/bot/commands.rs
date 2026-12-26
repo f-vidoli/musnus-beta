@@ -675,6 +675,11 @@ impl Bot {
             }
             _ => {
                 if let Ok(m) = fetch_module(&self.api, &command).await {
+                    let handler = if m.ui.handler.is_empty() { "chat".to_string() } else { m.ui.handler.clone() };
+                    if m.ui.mode == "conversation" && rest.first().map(|s| *s == handler).unwrap_or(false) {
+                        let text = rest.get(1).copied().unwrap_or("");
+                        return self.render_conversation(chat_id, &m.name, &handler, text, json!({})).await;
+                    }
                     if let Some(action_name) = rest.first() {
                         let actions = module_actions(&m);
                         if let Some(action) = actions.iter().find(|a| {
