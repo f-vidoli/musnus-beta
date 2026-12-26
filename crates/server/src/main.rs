@@ -399,8 +399,8 @@ fn run_user_command(action: UserAction, args: UserArgs) -> anyhow::Result<()> {
     let db_path = args.db;
     let list = matches!(action, UserAction::List);
     let add = matches!(action, UserAction::Add);
-    let mut username = args.username;
-    let mut password = args.password;
+    let username = args.username;
+    let password = args.password;
     let scopes = args.scopes;
 
     if let Some(parent) = std::path::Path::new(&db_path).parent() {
