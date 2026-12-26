@@ -1,0 +1,9 @@
+# Copy to custom/settings.toml and edit. See the comments in settings.toml.
+
+community_name = "muSnuS"
+logo = ""
+accent_color = ""
+language = "en"
+public_address = ""
+registration = "open"
+enabled_modules = []

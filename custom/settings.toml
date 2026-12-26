@@ -1,0 +1,26 @@
+# muSnuS community settings.
+#
+# Every key has a default; delete a line to use that default. Unknown keys and
+# invalid values stop the server with a clear message. This file holds public
+# values only: never put API keys, bot tokens, or passwords here.
+
+# Community name shown in page titles and the bot.
+community_name = "muSnuS"
+
+# Optional logo URL or path (empty = no logo).
+logo = ""
+
+# Primary accent colour as #rrggbb (empty = theme default).
+accent_color = ""
+
+# UI language code (missing keys fall back to English).
+language = "en"
+
+# Public address of this installation, if it is reachable outside the network.
+public_address = ""
+
+# "open" allows self-registration; "closed" requires an existing admin to add users.
+registration = "open"
+
+# Modules to enable. Empty means all built-in modules that are enabled by default.
+enabled_modules = []

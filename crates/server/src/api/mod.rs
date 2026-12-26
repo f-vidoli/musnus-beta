@@ -20,10 +20,11 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::{
-    extract::FromRequestParts,
+    extract::{FromRequestParts, State},
     http::{request::Parts, HeaderMap, StatusCode},
-    routing::{delete, get, post}, Router,
+    routing::{delete, get, post}, Json, Router,
 };
+use serde_json::Value;
 use rusqlite::params;
 
 pub use accounts::{
@@ -140,10 +141,15 @@ pub use variables::{
     list_variables, remove_variable_subscription,
 };
 
+pub async fn config(State(app): State<AppState>) -> Json<Value> {
+    Json(app.settings.public_json())
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health))
         .route("/bootstrap", get(bootstrap))
+        .route("/config", get(config))
         .route("/login", post(login_handler))
         .route("/register", post(register))
         .route("/logout", post(logout_handler))

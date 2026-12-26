@@ -4,7 +4,11 @@
 //! Run with no arguments to start the HTTP server, or with `key` to manage
 //! API keys without starting the server.
 
-use musns_server::{api, auth, db, modules, outputs, state};
+use musns_server::{
+    api, auth, db, modules, outputs,
+    settings::{self, Registration, Settings},
+    state,
+};
 
 use axum::{routing::get, Router};
 use clap::{Args, Parser, Subcommand};
@@ -37,6 +41,21 @@ struct Cli {
     /// Installed module folder (default: <data>/modules).
     #[arg(long, env = "MUSNS_MODULES_DIR")]
     modules_dir: Option<PathBuf>,
+    /// Community name (overrides the settings file).
+    #[arg(long, env = "MUSNS_NAME")]
+    name: Option<String>,
+    /// Logo URL or path (overrides the settings file).
+    #[arg(long, env = "MUSNS_LOGO")]
+    logo: Option<String>,
+    /// Accent colour #rrggbb (overrides the settings file).
+    #[arg(long, env = "MUSNS_ACCENT")]
+    accent: Option<String>,
+    /// UI language code (overrides the settings file).
+    #[arg(long, env = "MUSNS_LANGUAGE")]
+    language: Option<String>,
+    /// Registration mode: open or closed (overrides the settings file).
+    #[arg(long, env = "MUSNS_REGISTRATION")]
+    registration: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -224,6 +243,38 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
     let site = site.unwrap_or_else(|| modules_dir.join("site"));
     let db = db.unwrap_or_else(|| data.join("mu.db"));
 
+    // Community settings: MUSNS_SETTINGS, then <root>/custom/settings.toml,
+    // then <data>/custom/settings.toml; defaults when none exist.
+    let settings_path = std::env::var_os("MUSNS_SETTINGS")
+        .map(PathBuf::from)
+        .or_else(|| root.join("custom/settings.toml").exists().then(|| root.join("custom/settings.toml")))
+        .or_else(|| data.join("custom/settings.toml").exists().then(|| data.join("custom/settings.toml")));
+    let mut settings = match settings_path {
+        Some(path) => Settings::load(&path)
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            .unwrap_or_default(),
+        None => Settings::default(),
+    };
+    if let Some(value) = cli.name {
+        settings.community_name = value;
+    }
+    if let Some(value) = cli.logo {
+        settings.logo = value;
+    }
+    if let Some(value) = cli.accent {
+        settings.accent_color = value;
+    }
+    if let Some(value) = cli.language {
+        settings.language = value;
+    }
+    if let Some(value) = cli.registration {
+        settings.registration = match value.to_lowercase().as_str() {
+            "open" => Registration::Open,
+            "closed" => Registration::Closed,
+            _ => anyhow::bail!("invalid --registration '{value}' (use open or closed)"),
+        };
+    }
+
     if let Some(parent) = db.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -278,6 +329,7 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
         }),
         bot_token,
         bot_username,
+        settings,
     };
 
     // Seed user keys first, then register built-ins; module-owned keys are

@@ -23,6 +23,8 @@ pub struct AppState {
     pub api_url: String,
     /// Telegram bot token held by SnuS; exposed only to bot:token/admin keys.
     pub bot_token: String,
-    /// Public Telegram bot username (without `@`), used for `t.me` deep links.
-    pub bot_username: String,
+    /// Telegram bot username (without `@`), used for `t.me` deep links.
+        pub bot_username: String,
+    /// Public community settings (name, logo, accent, language, registration).
+    pub settings: crate::settings::Settings,
 }
