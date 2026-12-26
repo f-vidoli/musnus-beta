@@ -75,6 +75,29 @@ enum Command {
     },
     /// Create a community setup (settings, admin account, optional bot token).
     Init(InitArgs),
+    /// Write data/ and custom/ to a gzip tar.
+    Backup {
+        /// Data directory to include.
+        #[arg(long, env = "MUSNS_DATA", default_value = "data")]
+        data: PathBuf,
+        /// Custom folder to include.
+        #[arg(long, env = "MUSNS_CUSTOM_DIR", default_value = "custom")]
+        custom: PathBuf,
+        /// Archive output path.
+        #[arg(long, default_value = "backup.tar.gz")]
+        output: PathBuf,
+    },
+    /// Restore data/ and custom/ from a gzip tar.
+    Restore {
+        /// Archive to read.
+        archive: PathBuf,
+        /// Data directory to replace.
+        #[arg(long, env = "MUSNS_DATA", default_value = "data")]
+        data: PathBuf,
+        /// Custom folder to replace.
+        #[arg(long, env = "MUSNS_CUSTOM_DIR", default_value = "custom")]
+        custom: PathBuf,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -363,6 +386,16 @@ async fn main() -> anyhow::Result<()> {
         Some(Command::Key(args)) => return run_key_command(args),
         Some(Command::User { action, args }) => return run_user_command(action, args),
         Some(Command::Init(args)) => return run_init(args),
+        Some(Command::Backup {
+            data,
+            custom,
+            output,
+        }) => musns_server::backup::create_archive(&data, &custom, &output).map_err(Into::into),
+        Some(Command::Restore {
+            archive,
+            data,
+            custom,
+        }) => musns_server::backup::extract_archive(&archive, &data, &custom).map_err(Into::into),
         None => run_server(cli).await,
     }
 }
