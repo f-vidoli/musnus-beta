@@ -605,7 +605,7 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
     // Seed user keys first, then register built-ins; module-owned keys are
     // excluded from the "no keys yet" seed count by auth::ensure_keys.
     auth::ensure_keys(&app_state.pool, &data)?;
-    modules::ensure_modules(&app_state)?;
+    modules::ensure_modules(&app_state).await?;
 
     // Optionally spawn the Telegram bot so one command runs the whole system.
     let mut bot_child: Option<std::process::Child> = None;

@@ -159,7 +159,7 @@ fn upsert_module(
 
     Ok(())
 }
-pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
+pub async fn ensure_modules(app: &AppState) -> Result<(), AppError> {
     let conn = app.pool.get()?;
     let modules_dir = app.modules_dir.clone();
     std::fs::create_dir_all(&modules_dir)?;
@@ -228,7 +228,7 @@ pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
             && !dest.join(&entrypoint).is_file()
         {
             println!("building {} module '{}'...", manifest.kind, manifest.name);
-            entrypoint = match build_input(&dest, &manifest, &app.repo_root) {
+            entrypoint = match build_input(&dest, &manifest, &app.repo_root).await {
                 Ok(path) => path,
                 Err(err) => {
                     eprintln!("warning: could not build {}: {err}", manifest.name);

@@ -39,7 +39,7 @@ fn require_variable_scope(key: &Key, write: bool) -> Result<(), AppError> {
         )))
     }
 }
-fn trigger_variable_subscriptions(app: &AppState, name: &str, value: &str) -> Vec<Value> {
+async fn trigger_variable_subscriptions(app: &AppState, name: &str, value: &str) -> Vec<Value> {
     let conn = match app.pool.get() {
         Ok(conn) => conn,
         Err(err) => return vec![serde_json::json!({"ok": false, "error": err.to_string()})],
@@ -69,7 +69,8 @@ fn trigger_variable_subscriptions(app: &AppState, name: &str, value: &str) -> Ve
             &module,
             &function,
             json!({"variable": name, "value": value, "event": "change"}),
-        ) {
+        )
+        .await {
             Ok(_) => triggers.push(json!({"module": module, "function": function, "ok": true})),
             Err(err) => triggers.push(json!({
                 "module": module,
@@ -157,14 +158,7 @@ pub async fn create_variable(
     // Release the pooled connection and move blocking module invocations off
     // the Tokio worker threads before triggering subscribers.
     drop(conn);
-    let app_for_triggers = app.clone();
-    let name_owned = name.to_string();
-    let value_owned = input.value.clone();
-    let triggers = tokio::task::spawn_blocking(move || {
-        trigger_variable_subscriptions(&app_for_triggers, &name_owned, &value_owned)
-    })
-    .await
-    .map_err(|err| AppError::internal(format!("variable trigger task failed: {err}")))?;
+    let triggers = trigger_variable_subscriptions(&app, &name, &input.value).await;
     Ok(Json(json!({
         "ok": true,
         "variable": {"name": name, "value": input.value, "updated_by": updated_by, "updated_at": updated_at},

@@ -7,10 +7,10 @@ use super::store::{is_executable_input, resolve_module, ModuleRow};
 use crate::db::now;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::process::Command;
 
 fn record_invocation(
     conn: &Connection,
@@ -29,9 +29,9 @@ fn record_invocation(
 ///
 /// The child receives the JSON request on stdin, a line, and module API
 /// credentials in the environment. stdout/stderr are drained concurrently; a
-/// 20s stdout timeout kills the process. Non-zero/JSON failures are logged and
+/// 20s timeout kills the process. Non-zero/JSON failures are logged and
 /// returned as 502-style gateway errors.
-pub fn invoke(
+pub async fn invoke(
     app: &AppState,
     target: &str,
     function: &str,
@@ -83,16 +83,16 @@ pub fn invoke(
         _ => sdk_python.display().to_string(),
     };
 
-    let mut child = std::process::Command::new(&executable)
+    let mut child = Command::new(&executable)
         .current_dir(&dir)
         .env("PYTHONPATH", pythonpath)
         .env("MUSNS_API_URL", &app.api_url)
         .env("MUSNS_API_KEY", &row.api_key)
         .env("MUSNS_MODULE_NAME", &row.name)
         .env("MUSNS_MODULE_ID", row.id.to_string())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|err| AppError::bad_gateway(format!("failed to start module: {err}")))?;
 
@@ -101,44 +101,56 @@ pub fn invoke(
             .stdin
             .as_mut()
             .ok_or_else(|| AppError::internal("failed to open module stdin"))?;
-        serde_json::to_writer(&mut *stdin, &request)
+        let payload = serde_json::to_vec(&request)
+            .map_err(|err| AppError::internal(format!("failed to encode module request: {err}")))?;
+        stdin
+            .write_all(&payload)
+            .await
             .map_err(|err| AppError::internal(format!("failed to write module request: {err}")))?;
-                stdin.write_all(
-            b"
-",
-        )?;
-        stdin.flush()?;
+        stdin
+            .write_all(b"\n")
+            .await
+            .map_err(|err| AppError::internal(format!("failed to write module request: {err}")))?;
+        stdin
+            .flush()
+            .await
+            .map_err(|err| AppError::internal(format!("failed to write module request: {err}")))?;
     }
     drop(child.stdin.take());
 
-    let stdout = child
+    let mut stdout = child
         .stdout
         .take()
         .ok_or_else(|| AppError::internal("failed to open module stdout"))?;
-    let stderr = child
+    let mut stderr = child
         .stderr
         .take()
         .ok_or_else(|| AppError::internal("failed to open module stderr"))?;
 
-    let (out_tx, out_rx) = std::sync::mpsc::channel::<String>();
-    let (err_tx, err_rx) = std::sync::mpsc::channel::<String>();
-
-    std::thread::spawn(move || {
+    let out_task = tokio::spawn(async move {
         let mut buffer = String::new();
-        let _ = std::io::BufReader::new(stdout).read_to_string(&mut buffer);
-        let _ = out_tx.send(buffer);
+        let _ = stdout.read_to_string(&mut buffer).await;
+        buffer
     });
-    std::thread::spawn(move || {
+    let err_task = tokio::spawn(async move {
         let mut buffer = String::new();
-        let _ = std::io::BufReader::new(stderr).read_to_string(&mut buffer);
-        let _ = err_tx.send(buffer);
+        let _ = stderr.read_to_string(&mut buffer).await;
+        buffer
     });
 
-    let stdout = match out_rx.recv_timeout(Duration::from_secs(20)) {
-        Ok(text) => text,
-        Err(_) => {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let status = loop {
+        let status = child
+            .try_wait()
+            .map_err(|err| AppError::bad_gateway(format!("failed to wait for module: {err}")))?;
+        if let Some(status) = status {
+            break status;
+        }
+        if tokio::time::Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
+            let _ = out_task.await;
+            let _ = err_task.await;
             if let Ok(conn) = app.pool.get() {
                 record_invocation(
                     &conn,
@@ -150,13 +162,11 @@ pub fn invoke(
             }
             return Err(AppError::bad_gateway("module timed out after 20s"));
         }
+        tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    let stderr = err_rx
-        .recv_timeout(Duration::from_secs(1))
-        .unwrap_or_default();
-    let status = child
-        .wait()
-        .map_err(|err| AppError::bad_gateway(format!("failed to wait for module: {err}")))?;
+
+    let stdout = out_task.await.unwrap_or_default();
+    let stderr = err_task.await.unwrap_or_default();
 
     let parsed: Value = serde_json::from_str(stdout.trim()).map_err(|_| {
         AppError::bad_gateway(format!(

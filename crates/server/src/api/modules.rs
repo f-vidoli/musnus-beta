@@ -143,15 +143,11 @@ pub async fn call_module(
     let target = target.to_string();
     let function = payload.function;
     let args = payload.args.unwrap_or(Value::Null);
-    let app_for_call = app.clone();
-    // Run the blocking subprocess wait off the Tokio worker pool so the server
-    // can always serve callback requests (e.g. POST /api/modules/html/events)
-    // made by the module itself.
-    let data = tokio::task::spawn_blocking(move || {
-        modules::invoke(&app_for_call, &target, &function, args)
-    })
-    .await
-    .map_err(|err| AppError::internal(format!("module invocation task failed: {err}")))??;
+    // Await the module without blocking a Tokio worker so callback requests
+    // (e.g. POST /api/modules/html/events) from the module itself are served.
+    let data = modules::invoke(&app, &target, &function, args)
+        .await
+        .map_err(|err| AppError::internal(format!("module invocation task failed: {err}")))?;
     let output = modules::resolve_output(&data, frontend.as_deref());
     Ok(Json(json!({ "ok": true, "data": data, "output": output })))
 }
@@ -271,7 +267,7 @@ pub async fn update_module(
     }
     let manifest: modules::Manifest = serde_json::from_str(&row.manifest)
         .map_err(|e| AppError::internal(format!("stored manifest is invalid: {e}")))?;
-    let entrypoint = modules::build_input(std::path::Path::new(&row.source), &manifest, &app.repo_root)?;
+    let entrypoint = modules::build_input(std::path::Path::new(&row.source), &manifest, &app.repo_root).await?;
     conn.execute(
         "UPDATE modules SET entrypoint = ?1 WHERE id = ?2",
         params![entrypoint, row.id],

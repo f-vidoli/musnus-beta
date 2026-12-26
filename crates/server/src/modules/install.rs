@@ -236,7 +236,7 @@ fn locate_manifest(root: &Path, subdir: Option<&str>) -> Result<(PathBuf, Manife
 /// Copy a module into place, build it (or validate an output/puppet
 /// entrypoint), and return the executable entrypoint. On failure the copied
 /// directory is removed so a bad build leaves no partial module.
-fn prepare_module(
+async fn prepare_module(
     src: &Path,
     dest: &Path,
     manifest: &Manifest,
@@ -251,7 +251,7 @@ fn prepare_module(
     let entrypoint = if manifest.kind == "puppet" {
         String::new()
     } else if is_exec {
-        match build_input(dest, manifest, repo_root) {
+        match build_input(dest, manifest, repo_root).await {
             Ok(entrypoint) => entrypoint,
             Err(err) => {
                 let _ = std::fs::remove_dir_all(dest);
@@ -272,7 +272,7 @@ fn prepare_module(
     Ok(entrypoint)
 }
 
-fn install_extracted(
+async fn install_extracted(
     pool: &DbPool,
     manifest: &Manifest,
     src: &Path,
@@ -289,7 +289,7 @@ fn install_extracted(
     }
 
     std::fs::create_dir_all(dest_root)?;
-    let entrypoint = prepare_module(src, &dest, manifest, repo_root)?;
+    let entrypoint = prepare_module(src, &dest, manifest, repo_root).await?;
     let is_exec = manifest.kind == "input" || manifest.kind == "developer";
     let is_dev = is_developer_manifest(manifest);
 
@@ -386,11 +386,8 @@ pub async fn install(
     let repo_root = app.repo_root.clone();
     let requester = requester.to_string();
 
-    tokio::task::spawn_blocking(move || {
-        install_extracted(&pool, &staged.manifest, &staged.src, &dest_root, &requester, &repo_root)
-    })
-    .await
-    .map_err(|_| AppError::internal("install task failed"))?
+    install_extracted(&pool, &staged.manifest, &staged.src, &dest_root, &requester, &repo_root)
+        .await
 }
 
 /// Install a new version over an existing module. The archive is built and
@@ -409,37 +406,36 @@ pub async fn install_replace(
     let repo_root = app.repo_root.clone();
     let requester = requester.to_string();
 
-    let result = tokio::task::spawn_blocking(move || -> Result<ModuleInfo, AppError> {
-        let existing = pool
-            .get()
-            .ok()
-            .and_then(|conn| resolve_module(&conn, &staged.manifest.name).ok());
-        match existing {
-            None => install_extracted(
-                &pool,
-                &staged.manifest,
-                &staged.src,
-                &dest_root,
-                &requester,
-                &repo_root,
-            ),
-            Some(row) => replace_extracted(
-                &pool,
-                &staged.manifest,
-                &staged.src,
-                &row,
-                &dest_root,
-                &requester,
-                &repo_root,
-            ),
-        }
-    })
-    .await;
+    let existing = pool
+        .get()
+        .ok()
+        .and_then(|conn| resolve_module(&conn, &staged.manifest.name).ok());
+    let installed = match existing {
+        None => install_extracted(
+            &pool,
+            &staged.manifest,
+            &staged.src,
+            &dest_root,
+            &requester,
+            &repo_root,
+        )
+        .await,
+        Some(row) => replace_extracted(
+            &pool,
+            &staged.manifest,
+            &staged.src,
+            &row,
+            &dest_root,
+            &requester,
+            &repo_root,
+        )
+        .await,
+    };
 
-    result.map_err(|_| AppError::internal("install task failed"))?
+    installed.map_err(|_| AppError::internal("install task failed"))
 }
 
-fn replace_extracted(
+async fn replace_extracted(
     pool: &DbPool,
     manifest: &Manifest,
     src: &Path,
@@ -471,7 +467,7 @@ fn replace_extracted(
 
     // Build and validate the replacement outside the live directory. A failure
     // here leaves the old module and row untouched.
-    let entrypoint = match prepare_module(src, &new_dir, manifest, repo_root) {
+    let entrypoint = match prepare_module(src, &new_dir, manifest, repo_root).await {
         Ok(entrypoint) => entrypoint,
         Err(err) => {
             let _ = std::fs::remove_dir_all(&new_dir);

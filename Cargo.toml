@@ -19,7 +19,7 @@ strip = "symbols"
 
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process"] }
 # System SQLite by default; the bundled-sqlite feature compiles it in.
 rusqlite = { version = "0.32" }
 r2d2 = "0.8"

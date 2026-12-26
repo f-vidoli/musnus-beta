@@ -5,9 +5,8 @@ use super::manifest::{resolved_entrypoint, Manifest};
 use std::path::Path;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::process::Stdio;
 use std::time::Duration;
-use wait_timeout::ChildExt;
+use std::process::Stdio;
 
 /// Make an executable bit set on Unix. Deployments that run a script module
 /// need this even when the archive lost the mode.
@@ -103,7 +102,7 @@ fn build_command(manifest: &Manifest, dest: &Path, repo_root: &Path) -> Option<S
     Some(command)
 }
 
-pub fn build_input(
+pub async fn build_input(
     dest: &Path,
     manifest: &Manifest,
     repo_root: &Path,
@@ -131,66 +130,72 @@ pub fn build_input(
 
     let stdout_path = dest.join(".build.stdout");
     let stderr_path = dest.join(".build.stderr");
-    std::fs::File::create(&stdout_path)?;
-    std::fs::File::create(&stderr_path)?;
+    let stdout_file = std::fs::File::create(&stdout_path)?;
+    let stderr_file = std::fs::File::create(&stderr_path)?;
 
-    let mut child = std::process::Command::new("sh")
+    let mut child = tokio::process::Command::new("sh")
         .arg("-c")
         .arg(&command)
         .current_dir(dest)
         .env("CARGO_TERM_COLOR", "never")
         .env("CARGO_TARGET_DIR", dest.join("target"))
         .stdin(Stdio::null())
-        .stdout(Stdio::from(std::fs::File::create(&stdout_path)?))
-        .stderr(Stdio::from(std::fs::File::create(&stderr_path)?))
+        .stdout(Stdio::from(stdout_file))
+        .stderr(Stdio::from(stderr_file))
         .spawn()
         .map_err(|e| AppError::internal(format!("failed to run build command '{command}': {e}")))?;
 
-    match child.wait_timeout(Duration::from_secs(timeout_secs)) {
-        Ok(Some(status)) => {
-            let stdout = std::fs::read_to_string(&stdout_path).unwrap_or_default();
-            let stderr = std::fs::read_to_string(&stderr_path).unwrap_or_default();
-            let _ = std::fs::remove_file(&stdout_path);
-            let _ = std::fs::remove_file(&stderr_path);
-
-            if status.success() {
-                let path = dest.join(&entrypoint);
-                if !path.is_file() {
-                    return Err(AppError::bad_gateway(format!(
-                        "build succeeded for '{}' but entrypoint '{}' is missing in {}",
-                        manifest.name,
-                        entrypoint,
-                        dest.display()
-                    )));
-                }
-                ensure_executable(&path)?;
-                Ok(entrypoint)
-            } else {
-                let mut output = stdout;
-                output.push_str(&stderr);
-                let output = output.trim();
-                let detail = if output.is_empty() {
-                    "no build output".to_string()
-                } else {
-                    truncate(output, 4000)
-                };
-                Err(AppError::bad_gateway(format!(
-                    "build failed for '{}' with {command}: {detail}",
-                    manifest.name
-                )))
-            }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
+    let status = loop {
+        let status = child
+            .try_wait()
+            .map_err(|e| AppError::internal(format!("build runner error: {e}")))?;
+        if let Some(status) = status {
+            break status;
         }
-        Ok(None) => {
+        if tokio::time::Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
             let _ = std::fs::remove_file(&stdout_path);
             let _ = std::fs::remove_file(&stderr_path);
-            Err(AppError::bad_gateway(format!(
+            return Err(AppError::bad_gateway(format!(
                 "build timed out after {timeout_secs}s for '{}'",
                 manifest.name
-            )))
+            )));
         }
-        Err(err) => Err(AppError::internal(format!("build runner error: {err}"))),
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+
+    let stdout = std::fs::read_to_string(&stdout_path).unwrap_or_default();
+    let stderr = std::fs::read_to_string(&stderr_path).unwrap_or_default();
+    let _ = std::fs::remove_file(&stdout_path);
+    let _ = std::fs::remove_file(&stderr_path);
+
+    if status.success() {
+        let path = dest.join(&entrypoint);
+        if !path.is_file() {
+            return Err(AppError::bad_gateway(format!(
+                "build succeeded for '{}' but entrypoint '{}' is missing in {}",
+                manifest.name,
+                entrypoint,
+                dest.display()
+            )));
+        }
+        ensure_executable(&path)?;
+        Ok(entrypoint)
+    } else {
+        let mut output = stdout;
+        output.push_str(&stderr);
+        let output = output.trim();
+        let detail = if output.is_empty() {
+            "no build output".to_string()
+        } else {
+            truncate(output, 4000)
+        };
+        Err(AppError::bad_gateway(format!(
+            "build failed for '{}' with {command}: {detail}",
+            manifest.name
+        )))
     }
 }
 
