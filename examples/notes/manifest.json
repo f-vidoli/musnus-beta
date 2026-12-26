@@ -1,0 +1,21 @@
+{
+  "name": "notes",
+  "kind": "input",
+  "entrypoint": "main.py",
+  "build": {
+    "command": "true"
+  },
+  "functions": [
+    {
+      "name": "add",
+      "params": [
+        { "name": "title", "required": true },
+        { "name": "body", "required": false }
+      ]
+    },
+    {
+      "name": "list",
+      "params": []
+    }
+  ]
+}
