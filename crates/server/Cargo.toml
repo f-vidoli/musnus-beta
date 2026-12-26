@@ -26,6 +26,7 @@ wait-timeout = "0.2"
 anyhow.workspace = true
 argon2.workspace = true
 rand_core.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
 
 [dev-dependencies]
 # The integration tests call the JSON API; enable ureq's json helper for them.

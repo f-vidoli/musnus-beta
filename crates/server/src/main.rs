@@ -7,97 +7,93 @@
 use musns_server::{api, auth, db, modules, outputs, state};
 
 use axum::{routing::get, Router};
+use clap::{Args, Parser, Subcommand};
 use rusqlite::params;
 use state::AppState;
 use std::path::PathBuf;
 use tower_http::services::ServeDir;
 
-/// Read the value following the option at `index` and advance past it.
-fn next_value(args: &[String], index: &mut usize) -> anyhow::Result<String> {
-    *index += 1;
-    args.get(*index)
-        .cloned()
-        .ok_or_else(|| anyhow::anyhow!("missing value for argument"))
+#[derive(Parser, Debug)]
+#[command(name = "musns-server", version, about = "a small modular API server")]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+
+    /// Project root (default: current directory).
+    #[arg(long, env = "MUSNS_ROOT", default_value = ".")]
+    root: PathBuf,
+    /// Listen address.
+    #[arg(long, env = "MUSNS_ADDR", default_value = "127.0.0.1:8787")]
+    addr: String,
+    /// SQLite database path.
+    #[arg(long, env = "MUSNS_DB")]
+    db: Option<PathBuf>,
+    /// Static site directory.
+    #[arg(long, env = "MUSNS_SITE")]
+    site: Option<PathBuf>,
+    /// Data directory (modules and temp files).
+    #[arg(long, env = "MUSNS_DATA")]
+    data: Option<PathBuf>,
+    /// Installed module folder (default: <data>/modules).
+    #[arg(long, env = "MUSNS_MODULES_DIR")]
+    modules_dir: Option<PathBuf>,
 }
 
-fn print_help() {
-    println!(
-        r#"musns-server - a small modular API server with public/private entries
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Manage API keys.
+    Key(KeyArgs),
+    /// Manage users.
+    User {
+        #[command(subcommand)]
+        action: UserAction,
+        #[command(flatten)]
+        args: UserArgs,
+    },
+}
 
-Usage: musns-server [options]
+#[derive(Args, Debug)]
+struct KeyArgs {
+    #[arg(long, env = "MUSNS_DB", default_value = "data/mu.db")]
+    db: PathBuf,
+    #[arg(long)]
+    label: Option<String>,
+    #[arg(long)]
+    scopes: Option<String>,
+    #[arg(long)]
+    list: bool,
+    #[arg(long)]
+    revoke: Option<String>,
+}
 
-Options:
-  --root <dir>      project root (default: current directory)
-  --addr <addr>     listen address (default: 127.0.0.1:8787)
-  --db <path>       SQLite database path (default: <root>/data/mu.db)
-  --site <dir>      static site directory (default: <data>/modules/site)
-  --data <dir>      data/modules and temp directory (default: <root>/data)
-  --modules-dir <dir>  installed module folder (default: <data>/modules)
-  --help            show this help
+#[derive(Subcommand, Debug)]
+enum UserAction {
+    Add,
+    List,
+}
 
-Environment overrides: MUSNS_ADDR, MUSNS_DB, MUSNS_SITE, MUSNS_DATA, MUSNS_PUBLIC_URL
-"#
-    );
+#[derive(Args, Debug)]
+struct UserArgs {
+    #[arg(long, env = "MUSNS_DB", default_value = "data/mu.db")]
+    db: PathBuf,
+    #[arg(long)]
+    username: Option<String>,
+    #[arg(long)]
+    password: Option<String>,
+    #[arg(long)]
+    scopes: Option<String>,
 }
 
 /// Handle the `key` subcommand: create, list, or revoke API keys.
 ///
 /// This path opens the database directly and exits, so it can be used to
 /// manage keys while the HTTP server is not running.
-fn run_key_command(args: &[String]) -> anyhow::Result<()> {
-    let mut db_path = std::env::var("MUSNS_DB").unwrap_or_else(|_| "data/mu.db".to_string());
-    let mut label: Option<String> = None;
-    let mut scopes: Option<String> = None;
-    let mut list = false;
-    let mut revoke: Option<String> = None;
-
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
-            "--db" => {
-                index += 1;
-                db_path = args
-                    .get(index)
-                    .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("--db needs a value"))?;
-            }
-            "--label" => {
-                index += 1;
-                label = Some(
-                    args.get(index)
-                        .cloned()
-                        .ok_or_else(|| anyhow::anyhow!("--label needs a value"))?,
-                );
-            }
-            "--scopes" => {
-                index += 1;
-                scopes = Some(
-                    args.get(index)
-                        .cloned()
-                        .ok_or_else(|| anyhow::anyhow!("--scopes needs a value"))?,
-                );
-            }
-            "--revoke" => {
-                index += 1;
-                revoke = Some(
-                    args.get(index)
-                        .cloned()
-                        .ok_or_else(|| anyhow::anyhow!("--revoke needs a label"))?,
-                );
-            }
-            "--list" => list = true,
-            "-h" | "--help" => {
-                println!(
-                    "Usage: musns-server key --db <path> --label <label> --scopes <csv>
-       musns-server key --db <path> --list
-       musns-server key --db <path> --revoke <label>"
-                );
-                return Ok(());
-            }
-            other => anyhow::bail!("unknown key argument: {other}"),
-        }
-        index += 1;
-    }
+fn run_key_command(args: KeyArgs) -> anyhow::Result<()> {
+    let db_path = args.db;
+    let label = args.label;
+    let scopes = args.scopes;
+    let mut list = args.list;
+    let mut revoke = args.revoke;
 
     if let Some(parent) = std::path::Path::new(&db_path).parent() {
         std::fs::create_dir_all(parent)?;
@@ -154,63 +150,13 @@ fn run_key_command(args: &[String]) -> anyhow::Result<()> {
 }
 
 /// Manage username/password accounts without starting the HTTP server.
-fn run_user_command(args: &[String]) -> anyhow::Result<()> {
-    let mut db_path = std::env::var("MUSNS_DB").unwrap_or_else(|_| "data/mu.db".to_string());
-    let mut list = false;
-    let mut add = false;
-    let mut username: Option<String> = None;
-    let mut password: Option<String> = None;
-    let mut scopes: Option<String> = None;
-
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
-            "--db" => {
-                index += 1;
-                db_path = args
-                    .get(index)
-                    .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("--db needs a value"))?;
-            }
-            "--list" => list = true,
-            "--add" => add = true,
-            "add" => add = true,
-            "list" => list = true,
-            "--username" => {
-                index += 1;
-                username = Some(
-                    args.get(index)
-                        .cloned()
-                        .ok_or_else(|| anyhow::anyhow!("--username needs a value"))?,
-                );
-            }
-            "--password" => {
-                index += 1;
-                password = Some(
-                    args.get(index)
-                        .cloned()
-                        .ok_or_else(|| anyhow::anyhow!("--password needs a value"))?,
-                );
-            }
-            "--scopes" => {
-                index += 1;
-                scopes = Some(
-                    args.get(index)
-                        .cloned()
-                        .ok_or_else(|| anyhow::anyhow!("--scopes needs a value"))?,
-                );
-            }
-            "-h" | "--help" => {
-                println!(
-                    "Usage: musns-server user add --db <path> --username <name> --password <password> [--scopes <csv>]
-       musns-server user list --db <path>"
-                );
-                return Ok(());
-            }
-            other => anyhow::bail!("unknown user argument: {other}"),
-        }
-        index += 1;
-    }
+fn run_user_command(action: UserAction, args: UserArgs) -> anyhow::Result<()> {
+    let db_path = args.db;
+    let mut list = matches!(action, UserAction::List);
+    let mut add = matches!(action, UserAction::Add);
+    let mut username = args.username;
+    let mut password = args.password;
+    let mut scopes = args.scopes;
 
     if let Some(parent) = std::path::Path::new(&db_path).parent() {
         std::fs::create_dir_all(parent)?;
@@ -254,45 +200,21 @@ fn run_user_command(args: &[String]) -> anyhow::Result<()> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let raw_args: Vec<String> = std::env::args().skip(1).collect();
-    if raw_args.first().map(|value| value.as_str()) == Some("key") {
-        return run_key_command(&raw_args[1..]);
+    let cli = Cli::parse();
+    match cli.command {
+        Some(Command::Key(args)) => return run_key_command(args),
+        Some(Command::User { action, args }) => return run_user_command(action, args),
+        None => run_server(cli).await,
     }
-    if raw_args.first().map(|value| value.as_str()) == Some("user") {
-        return run_user_command(&raw_args[1..]);
-    }
+}
 
-    let mut root = std::env::current_dir()?;
-    let mut addr = std::env::var("MUSNS_ADDR").unwrap_or_else(|_| "127.0.0.1:8787".to_string());
-    let mut db: Option<PathBuf> = None;
-    let mut site: Option<PathBuf> = None;
-    let mut data: Option<PathBuf> = None;
-    let mut modules_dir: Option<PathBuf> = None;
-
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
-            "--help" | "-h" => {
-                print_help();
-                return Ok(());
-            }
-            "--root" => root = PathBuf::from(next_value(&args, &mut index)?),
-            "--addr" => addr = next_value(&args, &mut index)?,
-            "--db" => db = Some(PathBuf::from(next_value(&args, &mut index)?)),
-            "--site" => site = Some(PathBuf::from(next_value(&args, &mut index)?)),
-            "--data" => data = Some(PathBuf::from(next_value(&args, &mut index)?)),
-            "--modules-dir" => {
-                modules_dir = Some(PathBuf::from(next_value(&args, &mut index)?))
-            }
-            other => {
-                eprintln!("unknown argument: {other}");
-                print_help();
-                std::process::exit(2);
-            }
-        }
-        index += 1;
-    }
+async fn run_server(cli: Cli) -> anyhow::Result<()> {
+    let root = cli.root;
+    let addr = cli.addr;
+    let db = cli.db;
+    let site = cli.site;
+    let data = cli.data;
+    let modules_dir = cli.modules_dir;
 
     // Resolve defaults after parsing so --data and --db can override each other.
     let data = data.unwrap_or_else(|| root.join("data"));
