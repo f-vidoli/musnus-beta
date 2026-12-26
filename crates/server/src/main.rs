@@ -241,8 +241,8 @@ fn run_init(args: InitArgs) -> anyhow::Result<()> {
     let mut name = args.name;
     let language_given = args.language.is_some();
     let mut language = args.language.unwrap_or_else(|| "en".to_string());
-    let username = args.username;
-    let password = args.password;
+    let mut username = args.username;
+    let mut password = args.password;
     let bot_token = args.bot_token;
 
     if settings.exists() && !args.force {
@@ -399,8 +399,8 @@ fn run_user_command(action: UserAction, args: UserArgs) -> anyhow::Result<()> {
     let db_path = args.db;
     let list = matches!(action, UserAction::List);
     let add = matches!(action, UserAction::Add);
-    let username = args.username;
-    let password = args.password;
+    let mut username = args.username;
+    let mut password = args.password;
     let scopes = args.scopes;
 
     if let Some(parent) = std::path::Path::new(&db_path).parent() {
