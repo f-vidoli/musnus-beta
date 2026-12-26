@@ -13,7 +13,7 @@ pub mod output;
 pub mod store;
 
 pub use build::build_input;
-pub use install::install;
+pub use install::{install, install_replace};
 pub use invoke::invoke;
 pub use manifest::{
     is_developer_manifest, manifest_from_path, module_info, parse_manifest_str,

@@ -22,6 +22,8 @@ pub struct InstallRequest {
     url: String,
     #[serde(default)]
     subdir: Option<String>,
+    #[serde(default)]
+    replace: Option<bool>,
 }
 #[derive(Deserialize)]
 pub struct CallRequest {
@@ -202,9 +204,14 @@ pub async fn install_module(
     Json(payload): Json<InstallRequest>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let key = authenticate(&app.pool, &headers)?;
-    let info = modules::install(&app, &payload.url, payload.subdir.as_deref(), &key.label).await?;
+    let replacing = payload.replace == Some(true);
+    let info = if replacing {
+        modules::install_replace(&app, &payload.url, payload.subdir.as_deref(), &key.label).await?
+    } else {
+        modules::install(&app, &payload.url, payload.subdir.as_deref(), &key.label).await?
+    };
     Ok((
-        StatusCode::CREATED,
+        if replacing { StatusCode::OK } else { StatusCode::CREATED },
         Json(json!({ "ok": true, "module": info })),
     ))
 }

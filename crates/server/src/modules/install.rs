@@ -5,7 +5,7 @@ use crate::error::AppError;
 use super::manifest::{
     is_developer_manifest, manifest_from_path, module_info, resolved_entrypoint, Manifest, ModuleInfo,
 };
-use super::store::{copy_dir, get_module_by_id, register_module_key};
+use super::store::{copy_dir, get_module_by_id, register_module_key, resolve_module};
 use flate2::read::GzDecoder;
 use crate::auth::generate_token;
 use crate::db::{now, DbPool};
@@ -233,9 +233,45 @@ fn locate_manifest(root: &Path, subdir: Option<&str>) -> Result<(PathBuf, Manife
     ))
 }
 
-/// Copy an extracted module into place, build input modules, validate output
-/// entrypoints, register the module key, and insert the row. On build/validation
-/// failure the copied directory is removed so failed installs leave no debris.
+/// Copy a module into place, build it (or validate an output/puppet
+/// entrypoint), and return the executable entrypoint. On failure the copied
+/// directory is removed so a bad build leaves no partial module.
+fn prepare_module(
+    src: &Path,
+    dest: &Path,
+    manifest: &Manifest,
+    repo_root: &Path,
+) -> Result<String, AppError> {
+    if dest.exists() {
+        std::fs::remove_dir_all(dest)?;
+    }
+    copy_dir(src, dest)?;
+
+    let is_exec = manifest.kind == "input" || manifest.kind == "developer";
+    let entrypoint = if manifest.kind == "puppet" {
+        String::new()
+    } else if is_exec {
+        match build_input(dest, manifest, repo_root) {
+            Ok(entrypoint) => entrypoint,
+            Err(err) => {
+                let _ = std::fs::remove_dir_all(dest);
+                return Err(err);
+            }
+        }
+    } else {
+        let entrypoint = resolved_entrypoint(manifest);
+        if !dest.join(&entrypoint).is_file() {
+            let _ = std::fs::remove_dir_all(dest);
+            return Err(AppError::bad_request(format!(
+                "output module '{}' is missing entrypoint '{}'",
+                manifest.name, entrypoint
+            )));
+        }
+        entrypoint
+    };
+    Ok(entrypoint)
+}
+
 fn install_extracted(
     pool: &DbPool,
     manifest: &Manifest,
@@ -253,31 +289,9 @@ fn install_extracted(
     }
 
     std::fs::create_dir_all(dest_root)?;
-    copy_dir(src, &dest)?;
-
-    let is_dev = is_developer_manifest(manifest);
+    let entrypoint = prepare_module(src, &dest, manifest, repo_root)?;
     let is_exec = manifest.kind == "input" || manifest.kind == "developer";
-    let entrypoint = if manifest.kind == "puppet" {
-        String::new()
-    } else if is_exec {
-        match build_input(&dest, manifest, repo_root) {
-            Ok(entrypoint) => entrypoint,
-            Err(err) => {
-                let _ = std::fs::remove_dir_all(&dest);
-                return Err(err);
-            }
-        }
-    } else {
-        let entrypoint = resolved_entrypoint(manifest);
-        if !dest.join(&entrypoint).is_file() {
-            let _ = std::fs::remove_dir_all(&dest);
-            return Err(AppError::bad_request(format!(
-                "output module '{}' is missing entrypoint '{}'",
-                manifest.name, entrypoint
-            )));
-        }
-        entrypoint
-    };
+    let is_dev = is_developer_manifest(manifest);
 
     let api_key = if is_exec {
         generate_token()
@@ -328,12 +342,17 @@ fn install_extracted(
 /// Install from URL: download into a temporary directory under `data/`,
 /// extract, locate the manifest, and install. The temp directory is removed
 /// automatically; the final module directory is the only persistent artifact.
-pub async fn install(
+struct StagedModule {
+    _tmp: tempfile::TempDir,
+    src: PathBuf,
+    manifest: Manifest,
+}
+
+async fn stage_module(
     app: &AppState,
     url: &str,
     subdir: Option<&str>,
-    requester: &str,
-) -> Result<ModuleInfo, AppError> {
+) -> Result<StagedModule, AppError> {
     let tmp = tempfile::tempdir_in(&app.data_dir)
         .map_err(|e| AppError::internal(format!("cannot create temp dir: {e}")))?;
     let archive = tmp.path().join("archive.tar.gz");
@@ -346,19 +365,184 @@ pub async fn install(
     let effective_subdir = subdir
         .map(str::to_string)
         .or_else(|| github.as_ref().and_then(|item| item.subdir.clone()));
-    let stage_path = stage.clone();
-    let dest_root = app.data_dir.join("modules");
-    let requester_owned = requester.to_string();
-    let pool = app.pool.clone();
-    let repo_root = app.repo_root.clone();
+    extract_archive(&archive, &stage)?;
+    let (src, manifest) = locate_manifest(&stage, effective_subdir.as_deref())?;
+    Ok(StagedModule {
+        _tmp: tmp,
+        src,
+        manifest,
+    })
+}
 
-    let result = tokio::task::spawn_blocking(move || {
-        extract_archive(&archive, &stage_path)?;
-        let (src, manifest) = locate_manifest(&stage_path, effective_subdir.as_deref())?;
-        install_extracted(&pool, &manifest, &src, &dest_root, &requester_owned, &repo_root)
+pub async fn install(
+    app: &AppState,
+    url: &str,
+    subdir: Option<&str>,
+    requester: &str,
+) -> Result<ModuleInfo, AppError> {
+    let staged = stage_module(app, url, subdir).await?;
+    let pool = app.pool.clone();
+    let dest_root = app.data_dir.join("modules");
+    let repo_root = app.repo_root.clone();
+    let requester = requester.to_string();
+
+    tokio::task::spawn_blocking(move || {
+        install_extracted(&pool, &staged.manifest, &staged.src, &dest_root, &requester, &repo_root)
     })
     .await
-    .map_err(|_| AppError::internal("install task failed"))?;
+    .map_err(|_| AppError::internal("install task failed"))?
+}
 
-    result
+/// Install a new version over an existing module. The archive is built and
+/// validated in a temporary directory first; the live directory and database
+/// row are swapped only after a successful build. The module id (and therefore
+/// subscriptions, puppet state and variable subscriptions) is preserved.
+pub async fn install_replace(
+    app: &AppState,
+    url: &str,
+    subdir: Option<&str>,
+    requester: &str,
+) -> Result<ModuleInfo, AppError> {
+    let staged = stage_module(app, url, subdir).await?;
+    let pool = app.pool.clone();
+    let dest_root = app.data_dir.join("modules");
+    let repo_root = app.repo_root.clone();
+    let requester = requester.to_string();
+
+    let result = tokio::task::spawn_blocking(move || -> Result<ModuleInfo, AppError> {
+        let existing = pool
+            .get()
+            .ok()
+            .and_then(|conn| resolve_module(&conn, &staged.manifest.name).ok());
+        match existing {
+            None => install_extracted(
+                &pool,
+                &staged.manifest,
+                &staged.src,
+                &dest_root,
+                &requester,
+                &repo_root,
+            ),
+            Some(row) => replace_extracted(
+                &pool,
+                &staged.manifest,
+                &staged.src,
+                &row,
+                &dest_root,
+                &requester,
+                &repo_root,
+            ),
+        }
+    })
+    .await;
+
+    result.map_err(|_| AppError::internal("install task failed"))?
+}
+
+fn replace_extracted(
+    pool: &DbPool,
+    manifest: &Manifest,
+    src: &Path,
+    row: &super::store::ModuleRow,
+    dest_root: &Path,
+    requester: &str,
+    repo_root: &Path,
+) -> Result<ModuleInfo, AppError> {
+    if manifest.name != row.name {
+        return Err(AppError::bad_request(format!(
+            "the archive installs '{}' but '{}' is replaced",
+            manifest.name, row.name
+        )));
+    }
+
+    let live = dest_root.join(&row.name);
+    if !live.is_dir() {
+        return Err(AppError::internal(
+            "the installed module directory is missing; reinstall the module",
+        ));
+    }
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let backup = dest_root.join(format!(".replace-backup-{}-{}", row.name, nanos));
+    let new_dir = dest_root.join(format!(".replace-new-{}-{}", row.name, nanos));
+
+    // Build and validate the replacement outside the live directory. A failure
+    // here leaves the old module and row untouched.
+    let entrypoint = match prepare_module(src, &new_dir, manifest, repo_root) {
+        Ok(entrypoint) => entrypoint,
+        Err(err) => {
+            let _ = std::fs::remove_dir_all(&new_dir);
+            return Err(err);
+        }
+    };
+
+    if let Err(err) = std::fs::rename(&live, &backup) {
+        let _ = std::fs::remove_dir_all(&new_dir);
+        return Err(AppError::internal(format!(
+            "cannot move the current module aside: {err}"
+        )));
+    }
+    if let Err(err) = std::fs::rename(&new_dir, &live) {
+        let _ = std::fs::rename(&backup, &live);
+        let _ = std::fs::remove_dir_all(&new_dir);
+        return Err(AppError::internal(format!(
+            "cannot activate the new module: {err}"
+        )));
+    }
+
+    let is_dev = is_developer_manifest(manifest);
+    let is_exec = manifest.kind == "input" || manifest.kind == "developer";
+    let stored_kind = if manifest.kind == "puppet" || manifest.kind == "developer" {
+        "input"
+    } else {
+        manifest.kind.as_str()
+    };
+    let api_key = if is_exec && row.api_key.is_empty() {
+        let key = generate_token();
+        let conn = pool.get()?;
+        register_module_key(&conn, &row.name, &key)?;
+        key
+    } else {
+        row.api_key.clone()
+    };
+
+    let conn = pool.get()?;
+    let updated = conn.execute(
+        "UPDATE modules SET manifest = ?1, entrypoint = ?2, source = ?3, kind = ?4,
+                api_key = ?5, puppet = ?6, developer = ?7 WHERE id = ?8",
+        params![
+            serde_json::to_string(manifest)?,
+            entrypoint,
+            live.to_string_lossy(),
+            stored_kind,
+            api_key,
+            if manifest.kind == "puppet" { 1 } else { 0 },
+            if is_dev { 1 } else { 0 },
+            row.id,
+        ],
+    )?;
+    if updated != 1 {
+        let failed = dest_root.join(format!(".replace-failed-{}-{}", row.name, nanos));
+        let _ = std::fs::rename(&live, &failed);
+        let _ = std::fs::rename(&backup, &live);
+        let _ = std::fs::remove_dir_all(&failed);
+        return Err(AppError::internal("could not update the module row"));
+    }
+
+    let _ = std::fs::remove_dir_all(&backup);
+    let row = get_module_by_id(&conn, row.id)?;
+    let info = module_info(&row)?;
+    let source = if requester.is_empty() {
+        "archive".to_string()
+    } else {
+        format!("key: {requester}")
+    };
+    println!(
+        "replaced {} module '{}' from {source}",
+        manifest.kind, manifest.name
+    );
+    Ok(info)
 }

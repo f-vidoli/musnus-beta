@@ -179,6 +179,9 @@ pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
 
     for entry in std::fs::read_dir(&modules_dir).map_err(|e| AppError::internal(e.to_string()))? {
         let entry = entry.map_err(|e| AppError::internal(e.to_string()))?;
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
         let manifest_path = entry.path().join("manifest.json");
         if !manifest_path.is_file() {
             continue;
