@@ -7,6 +7,106 @@ Modules are registered in the `modules` table and described by a `manifest.json`
 
 The default input examples are `data/modules/card` (interactive HTML cards) and `data/modules/calc` (math); `data/modules/site` and `data/modules/telegram` are default outputs. Every module under `data/modules/` is registered at startup with the same status as modules installed from a URL/archive.
 
+## Write your first module
+
+A module is a manifest plus one executable entrypoint. The server starts the
+entrypoint once per call, sends one JSON request on stdin, and reads one JSON
+response on stdout. The Python and Rust SDKs provide the loop, argument
+conversion, API calls and output helpers; a Python script needs no build step.
+
+### Python
+
+`manifest.json`:
+
+```json
+{
+  "name": "hello",
+  "kind": "input",
+  "version": "1.0.0",
+  "description": "Greet someone.",
+  "entrypoint": "main.py",
+  "functions": [
+    {"name": "greet", "params": [{"name": "who", "type": "string", "description": "Person to greet"}]}
+  ]
+}
+```
+
+`main.py` (make it executable with `chmod +x main.py`):
+
+```python
+#!/usr/bin/env python3
+import musns
+
+@musns.function
+def greet(who: str = "world"):
+    return {"reply": f"Hello {who}"}
+
+musns.run()
+```
+
+The server adds `sdk/python` to `PYTHONPATH`, so `import musns` works without
+installing anything. Use `musns.publish`, `musns.get_var`/`set_var`,
+`musns.get_state`/`set_state`, `musns.call`, `musns.abstract`,
+`musns.per_output` and `musns.escape` for the API and output helpers. The
+module directory can live outside the repository; the SDK is provided by the
+server.
+
+Install and call:
+
+```sh
+curl -X POST http://127.0.0.1:8787/api/modules/install \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"url":"file:///tmp/hello.tar.gz"}'
+
+curl -X POST http://127.0.0.1:8787/api/modules/hello/call \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"function":"greet","args":{"who":"Ana"}}'
+```
+
+Redeploy: send the same archive with `"replace": true`. The new version is
+built/validated in a temporary directory first; the swap and database row
+happen only on success, and the module id is preserved so subscriptions,
+puppet state and variable subscriptions survive. Without `replace`, a
+duplicate name returns 400.
+
+### Rust (musns-sdk)
+
+`Cargo.toml`:
+
+```toml
+[dependencies]
+musns-sdk = { git = "https://github.com/f-vidoli/musnus-beta" }
+serde_json = "1"
+```
+
+The server's default build patches the git dependency to the bundled
+`sdk/rust` with `cargo build --config`, so builds work from a `--data`
+directory. Built-in modules in this repository use a path dependency for
+offline builds. Add a `build.command` only when you need something other than
+`cargo build --release`; a module with no build command and no `Cargo.toml` is
+treated as a script and not built.
+
+`src/main.rs`:
+
+```rust
+use musns_sdk::run;
+use serde_json::json;
+
+fn main() {
+    run(|function, args| match function {
+        "greet" => Ok(json!({
+            "reply": format!("Hello {}", args.str_or("who", "world"))
+        })),
+        other => Err(format!("unknown function '{other}'")),
+    });
+}
+```
+
+The manifest is the same shape as the Python example; set `entrypoint` to
+`target/release/hello` or another built binary. Install/redeploy with the same
+curl commands as above (the archive must contain `manifest.json` and the
+built or source files).
+
 ## Manifest schema
 
 ```json

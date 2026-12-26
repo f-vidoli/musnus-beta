@@ -157,6 +157,15 @@ for name in site telegram card calc guide ticker; do
     "[.modules[].name] | index(\"$name\") != null" "$MODULES_ADMIN"
 done
 
+# calc has no ui block; its labels/prompts/options come from function parameters.
+CALC_UI=$(echo "$MODULES_ADMIN" | jq '.modules[] | select(.name=="calc")')
+check_json "calc derived UI uses parameter metadata" \
+  '.ui.actions[] | select(.id=="add") | .fields[0] | ((.label | length) > 0) and ((.prompt | length) > 0) and .required == true' \
+  "$CALC_UI"
+check_json "calc derived UI keeps options" \
+  '.ui.actions[] | select(.id=="temp") | .fields[1].options | map(.value) == ["c","f"]' \
+  "$CALC_UI"
+
 # card.page publishes an HTML feed item; the page calls module functions through the normal API.
 curl -s -X POST "$BASE/api/modules/card/call" \
   -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
@@ -366,6 +375,53 @@ check_json "failed script install not registered" \
   "$(curl -s "$BASE/api/modules" -H "Authorization: Bearer $ADMIN")"
 echo "ok: missing script entrypoint fails with a clear error and leaves no module"
 
+# Replace: a good build swaps and keeps the module id/state; a broken build is
+# rejected and the old version keeps serving.
+mkdir -p "$TMP/repl/c1" "$TMP/repl/c2" "$TMP/repl/c3"
+cp -r "$ROOT/data/modules/counter/." "$TMP/repl/c1/"
+jq '.name = "smoke-repl"' "$TMP/repl/c1/manifest.json" > "$TMP/repl/c1/manifest.json.new"
+mv "$TMP/repl/c1/manifest.json.new" "$TMP/repl/c1/manifest.json"
+tar czf "$TMP/repl-v1.tar.gz" -C "$TMP/repl/c1" .
+cp -r "$TMP/repl/c1/." "$TMP/repl/c2/"
+jq '.description = "v2"' "$TMP/repl/c2/manifest.json" > "$TMP/repl/c2/manifest.json.new"
+mv "$TMP/repl/c2/manifest.json.new" "$TMP/repl/c2/manifest.json"
+sed -i 's/return {"count": str(count)}/return {"count": str(count), "version": "v2"}/' "$TMP/repl/c2/main.py"
+tar czf "$TMP/repl-v2.tar.gz" -C "$TMP/repl/c2" .
+cp -r "$TMP/repl/c2/." "$TMP/repl/c3/"
+jq '.build = {"command": "false"}' "$TMP/repl/c3/manifest.json" > "$TMP/repl/c3/manifest.json.new"
+mv "$TMP/repl/c3/manifest.json.new" "$TMP/repl/c3/manifest.json"
+tar czf "$TMP/repl-v3.tar.gz" -C "$TMP/repl/c3" .
+
+install_repl() {
+  curl -s -X POST "$BASE/api/modules/install" \
+    -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+    -d "$(jq -n --arg u "$1" --arg r "$2" '{url:$u, replace:($r == "true")}')"
+}
+REPL_ID=$(curl -s "$BASE/api/modules" -H "Authorization: Bearer $ADMIN" | jq -r '.modules[] | select(.name=="smoke-repl") | .id')
+REPL_CALL() { curl -s -X POST "$BASE/api/modules/smoke-repl/call" -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' -d "$1"; }
+
+REPL_INSTALL=$(install_repl "$TMP/repl-v1.tar.gz" false)
+check_json "replace setup: install v1" '.ok == true and .module.name == "smoke-repl"' "$REPL_INSTALL"
+REPL_CALL '{"function":"reset","args":{}}' >/dev/null
+REPL_CALL '{"function":"increment","args":{}}' >/dev/null
+REPL_GOOD=$(install_repl "$TMP/repl-v2.tar.gz" true)
+check_json "replace: good build succeeds" '.ok == true' "$REPL_GOOD"
+REPL_ID2=$(curl -s "$BASE/api/modules" -H "Authorization: Bearer $ADMIN" | jq -r '.modules[] | select(.name=="smoke-repl") | .id')
+if [ "$REPL_ID" != "$REPL_ID2" ]; then fail "replace changed the module id ($REPL_ID -> $REPL_ID2)"; fi
+REPL_V2=$(REPL_CALL '{"function":"increment","args":{}}')
+check_json "replace: new build runs with preserved count" '.ok == true and .data.count == "2" and .data.version == "v2"' "$REPL_V2"
+REPL_BAD_CODE=$(curl -s -o "$TMP/repl-bad.json" -w '%{http_code}' -X POST "$BASE/api/modules/install" \
+  -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg u "file://$TMP/repl-v3.tar.gz" '{url:$u, replace:true}')")
+case "$REPL_BAD_CODE" in
+  400|422|500|502) echo "ok: replace: broken build is rejected (HTTP $REPL_BAD_CODE)" ;;
+  *) fail "replace: broken build returned HTTP $REPL_BAD_CODE" ;;
+esac
+grep -q "build failed" "$TMP/repl-bad.json" || fail "replace: broken build error is not a build failure: $(cat "$TMP/repl-bad.json")"
+REPL_STILL=$(REPL_CALL '{"function":"increment","args":{}}')
+check_json "replace: broken build leaves old version working" \
+  '.ok == true and .data.count == "3" and .data.version == "v2"' "$REPL_STILL"
+
 # Install a developer module: runs like an input module for admins/modules,
 # but stays hidden from regular users in lists, manifests, calls, events, and feed.
 mkdir -p "$TMP/devmod"
@@ -470,6 +526,9 @@ check_json "bot parses abstract output into text and inline buttons" \
   'any(.[]; ((.text // "") | contains("Published abstract note '\''Idea'\''")) and
      ([(.reply_markup.inline_keyboard // [])[][] | .text] | index("🏓 Ping") != null))' \
   "$(cat "$TMP/sent.json")"
+
+bash "$ROOT/tests/sdk_loop_test.sh" || fail "SDK loop test failed"
+echo "ok: both SDK request loops match (tests/sdk_loop_test.sh)"
 
 echo
 echo "All smoke checks passed."
