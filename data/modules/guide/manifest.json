@@ -1,0 +1,22 @@
+{
+  "name": "guide",
+  "kind": "input",
+  "version": "1.0.0",
+  "description": "Guided setup assistant with interactive button prompts.",
+  "ui": {
+    "mode": "conversation",
+    "handler": "chat",
+    "summary": "Quick interactive guide."
+  },
+  "functions": [
+    {
+      "name": "chat",
+      "description": "Conversation handler.",
+      "params": [
+        { "name": "event", "type": "string", "description": "Event name" },
+        { "name": "text", "type": "string", "description": "User reply" },
+        { "name": "state", "type": "json", "description": "Conversation state" }
+      ]
+    }
+  ]
+}

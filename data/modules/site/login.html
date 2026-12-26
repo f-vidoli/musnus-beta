@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>μSνS — Log in</title>
+  <meta name="description" content="Log in to your μSνS account.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="auth-body">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark">μ</span><span>μSνS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Dashboard</a>
+      <a href="/browse">Browse</a>
+      <a href="/developers" data-admin-only>Developers</a>
+      <a href="/login" aria-current="page">Log in</a>
+      <a href="/register">Create account</a>
+    </nav>
+  </header>
+
+  <main class="auth-page">
+    <section class="auth-card" aria-labelledby="login-title">
+      <p class="eyebrow">Welcome back</p>
+      <h1 id="login-title">Log in</h1>
+
+
+      <div id="signed-in" class="signed-in" hidden>
+        <p class="hint ok" id="signed-in-text">You are signed in.</p>
+        <div class="actions">
+          <a class="button" href="/">Go to dashboard</a>
+          <button id="sign-out" type="button" class="ghost">Log out</button>
+        </div>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <div>
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" required placeholder="alice">
+        </div>
+        <div>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Your password">
+        </div>
+        <button id="login-submit" type="submit">Log in</button>
+        <p id="login-status" class="hint" role="status"></p>
+      </form>
+
+      <p class="auth-alt">New here? <a href="/register">Create an account</a></p>
+      
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>μSνS</span>
+  </footer>
+
+  <script src="/output.js?v=4"></script>
+  <script src="/common.js?v=4"></script>
+  <script src="/login.js?v=4"></script>
+</body>
+</html>

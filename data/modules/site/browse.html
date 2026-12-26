@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>μSνS — Browse</title>
+  <meta name="description" content="Browse and subscribe to μSνS modules.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark">μ</span><span>μSνS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Dashboard</a>
+      <a href="/browse" aria-current="page">Browse</a>
+      <a href="/developers" data-admin-only>Developers</a>
+    </nav>
+    <div id="auth" class="authbox"></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Catalog</p>
+      <h1>Available modules.</h1>
+      <p class="lede">Subscribe to input modules to build your dashboard.</p>
+    </section>
+
+    <!-- Search, filter tabs, and count are wired by browse.js. -->
+    <div class="browse-toolbar">
+      <h2>Available modules</h2>
+      <div id="module-tabs" class="tabs" role="tablist" aria-label="Filter modules">
+        <button id="tab-all" type="button" role="tab" aria-selected="true" data-filter="all">All</button>
+        <button id="tab-subscribed" type="button" role="tab" aria-selected="false" data-filter="subscribed">Subscribed</button>
+      </div>
+      <input id="module-search" type="search" placeholder="Filter modules by name or description" autocomplete="off">
+      <span id="module-count" class="hint"></span>
+    </div>
+
+    <!-- Grid is filled by browse.js; the count updates with it. -->
+    <section id="module-grid" class="module-grid" aria-live="polite"></section>
+  </main>
+
+  <footer class="footer">
+    <span>μSνS</span>
+  </footer>
+
+  <script src="/output.js?v=4"></script>
+  <script src="/common.js?v=4"></script>
+  <script src="/browse.js?v=4"></script>
+</body>
+</html>

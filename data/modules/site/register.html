@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>μSνS — Create account</title>
+  <meta name="description" content="Create a μSνS account.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="auth-body">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark">μ</span><span>μSνS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Dashboard</a>
+      <a href="/browse">Browse</a>
+      <a href="/developers" data-admin-only>Developers</a>
+      <a href="/login">Log in</a>
+      <a href="/register" aria-current="page">Create account</a>
+    </nav>
+  </header>
+
+  <main class="auth-page">
+    <section class="auth-card" aria-labelledby="register-title">
+      <p class="eyebrow">Account</p>
+      <h1 id="register-title">Create your account</h1>
+
+
+      <div id="bootstrap-note" class="auth-note" hidden></div>
+
+      <form id="register-form" class="auth-form" novalidate>
+        <div>
+          <label for="username">Username</label>
+          <input id="username" name="username" minlength="3" maxlength="64" required
+                 pattern="[A-Za-z0-9_-]+" autocomplete="username" placeholder="alice">
+        </div>
+        <div>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" minlength="6" required
+                 autocomplete="new-password" placeholder="At least 6 characters">
+        </div>
+        <div>
+          <label for="password-confirm">Confirm password</label>
+          <input id="password-confirm" name="password-confirm" type="password" minlength="6" required
+                 autocomplete="new-password" placeholder="Repeat your password">
+        </div>
+
+        <button id="register-submit" type="submit" disabled>Create account</button>
+        <p id="register-status" class="hint" role="status"></p>
+      </form>
+
+      <p class="auth-alt">Already have an account? <a href="/login">Log in</a></p>
+      <p class="hint">Usernames are 3–64 characters using letters, numbers, <code>_</code> or <code>-</code>. Passwords need at least 6 characters.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>μSνS</span>
+  </footer>
+
+  <script src="/output.js?v=4"></script>
+  <script src="/common.js?v=4"></script>
+  <script src="/register.js?v=4"></script>
+</body>
+</html>

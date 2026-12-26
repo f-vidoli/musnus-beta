@@ -1,0 +1,7 @@
+{
+  "name": "telegram",
+  "kind": "output",
+  "version": "1.0.0",
+  "description": "Telegram bot output module. Talks only to the server HTTP API; replies are configured in personality.json.",
+  "entrypoint": "personality.json"
+}

@@ -1,0 +1,77 @@
+{
+  "name": "calc",
+  "kind": "input",
+  "version": "1.0.0",
+  "description": "Quick math and temperature converter with button options.",
+  "ui": {
+    "summary": "Pick a calculation to run.",
+    "actions": [
+      {
+        "id": "add",
+        "function": "add",
+        "label": "Add",
+        "description": "Add two whole numbers.",
+        "fields": [
+          { "name": "a", "label": "First number", "type": "integer", "prompt": "Enter the first number", "required": true },
+          { "name": "b", "label": "Second number", "type": "integer", "prompt": "Enter the second number", "required": true }
+        ]
+      },
+      {
+        "id": "multiply",
+        "function": "multiply",
+        "label": "Multiply",
+        "description": "Multiply two whole numbers.",
+        "fields": [
+          { "name": "a", "label": "First number", "type": "integer", "prompt": "Enter the first number", "required": true },
+          { "name": "b", "label": "Second number", "type": "integer", "prompt": "Enter the second number", "required": true }
+        ]
+      },
+      {
+        "id": "temp",
+        "function": "temp",
+        "label": "Convert Temp",
+        "description": "Convert between Celsius and Fahrenheit.",
+        "fields": [
+          { "name": "value", "label": "Temperature", "type": "float", "prompt": "Enter the temperature value", "required": true },
+          {
+            "name": "unit",
+            "label": "Target unit",
+            "type": "string",
+            "prompt": "Convert to which unit?",
+            "required": true,
+            "options": [
+              { "value": "c", "label": "°F → °C" },
+              { "value": "f", "label": "°C → °F" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "functions": [
+    {
+      "name": "add",
+      "description": "Add two integers.",
+      "params": [
+        { "name": "a", "type": "integer", "description": "First number" },
+        { "name": "b", "type": "integer", "description": "Second number" }
+      ]
+    },
+    {
+      "name": "multiply",
+      "description": "Multiply two integers.",
+      "params": [
+        { "name": "a", "type": "integer", "description": "First number" },
+        { "name": "b", "type": "integer", "description": "Second number" }
+      ]
+    },
+    {
+      "name": "temp",
+      "description": "Convert Celsius and Fahrenheit.",
+      "params": [
+        { "name": "value", "type": "float", "description": "Temperature value" },
+        { "name": "unit", "type": "string", "description": "Target unit: c or f" }
+      ]
+    }
+  ]
+}

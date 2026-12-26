@@ -1,0 +1,21 @@
+{
+  "name": "ticker",
+  "kind": "developer",
+  "version": "1.0.0",
+  "description": "Developer-only background module for health checks and variable transforms.",
+  "functions": [
+    {
+      "name": "status",
+      "description": "Return module runtime status.",
+      "params": []
+    },
+    {
+      "name": "on_change",
+      "description": "Handle a variable change trigger.",
+      "params": [
+        { "name": "variable", "type": "string", "description": "Variable name" },
+        { "name": "value", "type": "string", "description": "Updated value" }
+      ]
+    }
+  ]
+}

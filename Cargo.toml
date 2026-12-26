@@ -1,0 +1,39 @@
+[workspace]
+members = ["crates/server", "data/modules/telegram", "data/modules/calc", "data/modules/card", "data/modules/guide", "data/modules/ticker"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+# Size-optimized release profile: z/3 codegen units, full LTO, and stripped
+# symbols. panic=abort avoids unwind tables; this is appropriate for these
+# single-binary services and keeps the deployed artifact small.
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[workspace.dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
+# System SQLite by default; the bundled-sqlite feature compiles it in.
+rusqlite = { version = "0.32" }
+r2d2 = "0.8"
+r2d2_sqlite = "0.25"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+rand = "0.9"
+# Used by the bot; the server uses ureq/native TLS instead.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tower-http = { version = "0.6", features = ["fs"] }
+mime_guess = "2"
+tar = "0.4"
+flate2 = "1"
+tempfile = "3"
+anyhow = "1"
+argon2 = "0.5"
+rand_core = { version = "0.6", default-features = false, features = ["getrandom"] }

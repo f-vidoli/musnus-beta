@@ -1,0 +1,12 @@
+[package]
+name = "card"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "card"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+ureq = { version = "2.12", default-features = false, features = ["json", "native-tls", "proxy-from-env"] }

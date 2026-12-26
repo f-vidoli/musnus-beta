@@ -1,0 +1,7 @@
+{
+  "name": "site",
+  "kind": "output",
+  "version": "1.0.0",
+  "description": "The main site: dashboard feed, module catalog, accounts, and developers page.",
+  "entrypoint": "index.html"
+}

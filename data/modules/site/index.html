@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>μSνS — Dashboard</title>
+  <meta name="description" content="Your subscribed module feed.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark">μ</span><span>μSνS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" aria-current="page">Dashboard</a>
+      <a href="/browse">Browse</a>
+      <a href="/developers" data-admin-only>Developers</a>
+    </nav>
+    <div id="auth" class="authbox"></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Dashboard</p>
+      <h1>Your feed.</h1>
+      <p class="row">
+        <a class="button ghost" href="/browse">Browse modules</a>
+        <button id="telegram-link-btn" class="ghost" type="button">Sync Telegram</button>
+      </p>
+      <p id="telegram-link-status" class="hint" role="status" hidden></p>
+    </section>
+
+    <section class="feed-section" aria-labelledby="feed-title">
+      <div class="section-head">
+        <h2 id="feed-title">Your feed</h2>
+        <div class="row">
+          <span id="feed-status" class="hint" role="status"></span>
+          <button id="refresh" class="ghost" type="button">Refresh</button>
+        </div>
+      </div>
+      <div id="personalized-feed" class="feed-list" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>μSνS</span>
+  </footer>
+
+  <script src="/output.js?v=4"></script>
+  <script src="/common.js?v=4"></script>
+  <script src="/feed.js?v=4"></script>
+  <script>
+    // The dashboard requires a session; anonymous visitors are sent to login.
+    Musns.requireLogin();
+  </script>
+</body>
+</html>

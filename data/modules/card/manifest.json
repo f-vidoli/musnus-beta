@@ -1,0 +1,42 @@
+{
+  "name": "card",
+  "kind": "input",
+  "version": "1.0.0",
+  "description": "Publishes lightweight interactive HTML cards to the dashboard feed.",
+  "functions": [
+    {
+      "name": "page",
+      "description": "Publish the interactive card page.",
+      "params": []
+    },
+    {
+      "name": "note",
+      "description": "Publish a short HTML note card.",
+      "params": [
+        { "name": "title", "type": "string", "description": "Card title" },
+        { "name": "body", "type": "string", "description": "Note text" }
+      ]
+    },
+    {
+      "name": "ping",
+      "description": "Publish a status pong card.",
+      "params": []
+    },
+    {
+      "name": "abstract_note",
+      "description": "Publish a note and return a frontend-neutral abstract output.",
+      "params": [
+        { "name": "title", "type": "string", "description": "Card title" },
+        { "name": "body", "type": "string", "description": "Note text" }
+      ]
+    },
+    {
+      "name": "direct",
+      "description": "Publish a note and return direct per-frontend outputs (HTML for site, text/functions/keyboard for Telegram).",
+      "params": [
+        { "name": "title", "type": "string", "description": "Card title" },
+        { "name": "body", "type": "string", "description": "Note text" }
+      ]
+    }
+  ]
+}

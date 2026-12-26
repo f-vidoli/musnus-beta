@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>μSνS — Developers</title>
+  <meta name="description" content="Install modules for μSνS.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark">μ</span><span>μSνS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Dashboard</a>
+      <a href="/browse">Browse</a>
+      <a href="/developers" aria-current="page" data-admin-only>Developers</a>
+    </nav>
+    <div id="auth" class="authbox"></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Developers</p>
+      <h1>Install a module.</h1>
+      <p class="lede">Add an input module from a repository or a direct archive. The server builds it and registers it for use.</p>
+      <div id="admin-notice" class="auth-note" hidden>
+        <strong>Admin-only page.</strong> Sign in with an administrator account to install, call, or remove modules.
+        <p class="row"><a class="button ghost" href="/login">Log in</a> <a class="button ghost" href="/browse">Browse modules</a></p>
+      </div>
+    </section>
+
+    <section id="install-card" class="card install-card">
+      <h2>Repository</h2>
+      <form id="install-form" class="install-form">
+        <div>
+          <label for="install-url">Repository URL</label>
+          <input id="install-url" type="url" required placeholder="https://example.com/owner/repo" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label for="install-subdir">Subdirectory <span class="muted">(optional)</span></label>
+          <input id="install-subdir" type="text" placeholder="inputs/my-module" autocomplete="off" spellcheck="false">
+        </div>
+        <button type="submit">Install</button>
+      </form>
+      <p id="install-status" class="hint" role="status"></p>
+      <p class="hint">Input modules run code on the server. Only install repositories you trust.</p>
+    </section>
+
+    <section id="hidden-modules-section" class="card" hidden>
+      <h2>Developer &amp; Output Modules</h2>
+      <p class="hint">These modules are hidden from users in Browse, the feed, events, and the bot.</p>
+      <div id="hidden-module-grid" class="module-grid" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2>Outputs</h2>
+      <p class="lede">Built-in output frontends: <a href="/outputs/dashboard/">dashboard</a> · <a href="/outputs/board/">board</a>.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>μSνS</span>
+  </footer>
+
+  <script src="/output.js?v=4"></script>
+  <script src="/common.js?v=4"></script>
+  <script src="/developers.js?v=4"></script>
+</body>
+</html>
