@@ -189,7 +189,7 @@ curl -s -X POST http://127.0.0.1:8787/api/modules/install \
 
 The server resolves the GitHub URL to a tarball, extracts it, finds `manifest.json`, builds Rust input modules with `cargo build --release`, copies output modules, and registers the result. GitHub repo URLs, `tree/<ref>/<subdir>` URLs, direct `.tar.gz`/`.tgz`/`.tar` URLs, and `file://` archives are supported. Archives are capped at 30 MB. Duplicate names are rejected.
 
-Installing input code runs its build (and therefore arbitrary build scripts/code) on the server. Use it only with modules/trusted key holders. See the security notes below.
+Installing input code runs its build (and therefore arbitrary build scripts/code) on the server. Use it only with modules/trusted key holders. By default an admin key is required (`module_install = "admin"`); see `UPGRADING.md` for the trusted-network override. See the security notes below.
 
 ## Project layout
 
@@ -212,6 +212,34 @@ tests/                   smoke test, launcher scripts, mock Telegram API
 - `docs/MODULES.md` — manifests, the JSON-lines protocol, Rust input modules, outputs, installation.
 - `docs/BOT.md` — Telegram setup, commands, environment, testing.
 - `docs/TESTING.md` — how to run and verify the server, modules, installer and bot.
+
+## For a new community
+
+Quick start on a clean machine:
+
+```sh
+musns-server init --name "My Community" --username admin --password <password>
+musns-server --root .
+```
+
+`init` writes `custom/settings.toml` and creates the admin account. Add a
+Telegram bot token with `--bot-token` if needed (it is written to `data/bot_token`,
+not to the settings file). Open `/register` or log in as the admin, then install
+modules. By default only an admin may install a module; set
+`module_install = "any_user"` in `custom/settings.toml` only on a trusted
+network.
+
+Customize without touching core code:
+
+- `custom/settings.toml`: name, logo, accent, language, public address,
+  registration, enabled modules, install policy.
+- `custom/modules/`: modules that override built-ins by name.
+- `custom/style.css`: site styles override.
+- `custom/bot/personality.json`: partial overrides of bot replies.
+
+Update by pulling a newer build and restarting; keep `data/` and `custom/`
+persistent. `UPGRADING.md` lists the migrations, especially the admin-only
+module install default.
 
 ## Important limitations
 
