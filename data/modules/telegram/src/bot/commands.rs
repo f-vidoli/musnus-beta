@@ -193,7 +193,7 @@ impl Bot {
                         };
                         let actions = module_actions(&m);
                         let pick = trimmed.to_lowercase();
-                        let action = actions
+                        let mut action = actions
                             .iter()
                             .find(|a| {
                                 a.id.to_lowercase() == pick
@@ -205,6 +205,22 @@ impl Bot {
                                     .ok()
                                     .and_then(|n| actions.get(n.saturating_sub(1)))
                             });
+                        if action.is_none() {
+                            // "module function" typed without a slash inside a
+                            // pick dialog: resolve it and run that action.
+                            if let Some((mod_name, func)) = trimmed.split_once(' ') {
+                                if let Ok(m2) = fetch_module(&self.api, mod_name.trim()).await {
+                                    let actions2 = module_actions(&m2);
+                                    if let Some(a2) = actions2.iter().find(|a| {
+                                        a.id == func
+                                            || a.function == func
+                                            || a.label.eq_ignore_ascii_case(func)
+                                    }) {
+                                        return self.start_action(chat_id, &m2.name, a2).await;
+                                    }
+                                }
+                            }
+                        }
                         if let Some(a) = action {
                             return self.start_action(chat_id, &module, a).await;
                         }
