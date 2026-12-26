@@ -13,6 +13,7 @@ use musns_server::{
 use axum::{extract::State, response::IntoResponse, routing::get, Router};
 use clap::{Args, Parser, Subcommand};
 use rusqlite::params;
+use serde_json::Value;
 use state::AppState;
 use std::path::PathBuf;
 use tower_http::services::ServeDir;
@@ -378,6 +379,39 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
                         .and_then(|p| p.parent().map(|d| d.join("musns-bot")))
                 });
             if let Some(bot_bin) = bot_bin.filter(|p| p.exists()) {
+                // Merge custom/bot/personality.json over the built-in replies so
+                // a custom file can override only some keys.
+                let builtin_personality = modules_dir.join("telegram/personality.json");
+                let custom_personality = custom_dir.join("bot/personality.json");
+                let personality_path = if custom_personality.is_file() {
+                    let merged = data.join("bot_personality.json");
+                    let merged_json = match (
+                        std::fs::read_to_string(&builtin_personality),
+                        std::fs::read_to_string(&custom_personality),
+                    ) {
+                        (Ok(builtin), Ok(custom)) => match (
+                            serde_json::from_str::<serde_json::Value>(&builtin),
+                            serde_json::from_str::<serde_json::Value>(&custom),
+                        ) {
+                            (Ok(mut base), Ok(over)) => {
+                                if let (Some(base), Value::Object(over)) =
+                                    (base.as_object_mut(), over)
+                                {
+                                    for (key, value) in over {
+                                        base.insert(key, value);
+                                    }
+                                }
+                                let _ = std::fs::write(&merged, base.to_string());
+                                merged
+                            }
+                            _ => custom_personality,
+                        },
+                        _ => custom_personality,
+                    };
+                    merged_json
+                } else {
+                    builtin_personality
+                };
                 let mut cmd = std::process::Command::new(&bot_bin);
                 cmd.env_clear()
                     .env("PATH", std::env::var("PATH").unwrap_or_default())
@@ -387,7 +421,7 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
                     .env("TELEGRAM_BOT_TOKEN", &app_state.bot_token)
                     .env(
                         "MUSNS_PERSONALITY",
-                        modules_dir.join("telegram/personality.json"),
+                        &personality_path,
                     )
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::inherit())
