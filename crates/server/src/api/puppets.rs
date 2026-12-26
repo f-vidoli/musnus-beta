@@ -1,6 +1,6 @@
 //! Manifest-only puppets and their external JSON state.
 
-use super::Auth;
+use super::{Auth, require};
 use crate::modules::{self};
 use crate::state::AppState;
 use crate::error::AppError;
@@ -55,7 +55,8 @@ pub async fn update_puppet(
     Path(target): Path<String>,
     Json(payload): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
-    let _key = auth.0.clone();
+    let key = auth.0.clone();
+    require(&key, "admin")?;
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     if row.puppet == 0 {
@@ -111,7 +112,8 @@ pub async fn move_puppet(
     Path(target): Path<String>,
     Json(payload): Json<PuppetMoveInput>,
 ) -> Result<Json<Value>, AppError> {
-    let _key = auth.0.clone();
+    let key = auth.0.clone();
+    require(&key, "admin")?;
     let conn = app.pool.get()?;
     let row = modules::resolve_module(&conn, &target)?;
     if row.puppet == 0 {

@@ -2,6 +2,7 @@
 
 use crate::error::AppError;
 use crate::state::AppState;
+use crate::settings::Settings;
 use super::build::truncate;
 use super::store::{is_executable_input, resolve_module, ModuleRow};
 use crate::db::now;
@@ -11,6 +12,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
+
+fn module_enabled(settings: &Settings, name: &str) -> bool {
+    settings.enabled_modules.is_empty()
+        || settings.enabled_modules.iter().any(|enabled| enabled == name)
+}
 
 fn record_invocation(
     conn: &Connection,
@@ -50,7 +56,7 @@ pub async fn invoke(
                 "only input modules expose callable functions",
             ));
         }
-        if row.enabled == 0 {
+        if row.enabled == 0 || !module_enabled(&app.settings, &row.name) {
             return Err(AppError::forbidden("module is disabled"));
         }
 
@@ -147,8 +153,8 @@ pub async fn invoke(
             break status;
         }
         if tokio::time::Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+            child.kill().await.ok();
+            let _ = child.wait().await;
             let _ = out_task.await;
             let _ = err_task.await;
             if let Ok(conn) = app.pool.get() {

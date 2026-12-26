@@ -19,4 +19,4 @@ VOLUME ["/app/data", "/app/custom"]
 EXPOSE 8787
 ENV MUSNS_ROOT=/app
 ENTRYPOINT ["musns-server"]
-CMD ["--root", "/app"]
+CMD ["--root", "/app", "--addr", "0.0.0.0:8787"]

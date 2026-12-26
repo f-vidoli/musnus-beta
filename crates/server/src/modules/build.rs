@@ -67,6 +67,9 @@ fn copy_sdk(src: &Path, dst: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let target = dst.join(entry.file_name());
+        if entry.file_name() == "target" {
+            continue;
+        }
         if entry.path().is_dir() {
             copy_sdk(&entry.path(), &target)?;
         } else {
@@ -154,8 +157,8 @@ pub async fn build_input(
             break status;
         }
         if tokio::time::Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+            child.kill().await.ok();
+            let _ = child.wait().await;
             let _ = std::fs::remove_file(&stdout_path);
             let _ = std::fs::remove_file(&stderr_path);
             return Err(AppError::bad_gateway(format!(

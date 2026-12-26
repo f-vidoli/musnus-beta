@@ -68,6 +68,39 @@ fn append_dir<W: std::io::Write>(
     Ok(())
 }
 
+fn copy_dir(source: &Path, target: &Path) -> Result<()> {
+    std::fs::create_dir_all(target)?;
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let path = entry.path();
+        let target_path = target.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir(&path, &target_path)?;
+        } else {
+            std::fs::copy(&path, &target_path)?;
+        }
+    }
+    Ok(())
+}
+
+fn move_dir(source: &Path, target: &Path) -> Result<()> {
+    match std::fs::rename(source, target) {
+        Ok(()) => Ok(()),
+        Err(err) if err.raw_os_error() == Some(18) => {
+            // EXDEV: the temp dir (/tmp) and the target live on different
+            // filesystems. Copy across, then drop the source.
+            copy_dir(source, target)?;
+            std::fs::remove_dir_all(source)?;
+            Ok(())
+        }
+        Err(err) => Err(anyhow::anyhow!(
+            "cannot move {} to {}: {err}",
+            source.display(),
+            target.display()
+        )),
+    }
+}
+
 pub fn extract_archive(archive: &Path, data: &Path, custom: &Path) -> Result<()> {
     let file = std::fs::File::open(archive)
         .with_context(|| format!("cannot open {}", archive.display()))?;
@@ -88,8 +121,7 @@ pub fn extract_archive(archive: &Path, data: &Path, custom: &Path) -> Result<()>
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            std::fs::rename(&source, target)
-                .with_context(|| format!("cannot move {} to {}", source.display(), target.display()))?;
+            move_dir(&source, target)?;
         }
     }
     let _ = std::fs::remove_dir_all(&tmp);
