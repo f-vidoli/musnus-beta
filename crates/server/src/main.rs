@@ -241,8 +241,8 @@ fn run_init(args: InitArgs) -> anyhow::Result<()> {
     let mut name = args.name;
     let language_given = args.language.is_some();
     let mut language = args.language.unwrap_or_else(|| "en".to_string());
-    let mut username = args.username;
-    let mut password = args.password;
+    let username = args.username;
+    let password = args.password;
     let bot_token = args.bot_token;
 
     if settings.exists() && !args.force {

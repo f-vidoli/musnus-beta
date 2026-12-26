@@ -1,7 +1,7 @@
 //! Module catalog, invocation, installation, removal, and rebuild routes.
 
 use super::*;
-use crate::auth::authenticate_optional;
+
 use crate::modules::{self, ModuleRow};
 use crate::settings::ModuleInstall;
 use super::events::event_board_path;
