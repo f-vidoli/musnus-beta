@@ -659,6 +659,31 @@ impl Bot {
             }
             _ => {
                 if let Ok(m) = fetch_module(&self.api, &command).await {
+                    if let Some(action_name) = rest.first() {
+                        let actions = module_actions(&m);
+                        if let Some(action) = actions.iter().find(|a| {
+                            a.id == *action_name
+                                || a.function == *action_name
+                                || a.label.eq_ignore_ascii_case(action_name)
+                        }) {
+                            let fname = if action.function.is_empty() { action.id.clone() } else { action.function.clone() };
+                            if action.fields.is_empty() {
+                                self.pending.remove(&chat_id);
+                                return self.render_call(&m.name, &fname, Value::Object(serde_json::Map::new())).await;
+                            }
+                            let d = Dialogue {
+                                module: m.name.clone(),
+                                function: fname,
+                                label: action.label_or_id().to_string(),
+                                fields: action.fields.clone(),
+                                next: 0,
+                                values: serde_json::Map::new(),
+                            };
+                            let (prompt, kb) = prompt_for(&d);
+                            self.pending.insert(chat_id, Pending::Field(d));
+                            return Reply::new(prompt, kb);
+                        }
+                    }
                     return self.start_module_dialog(chat_id, &m.name).await;
                 }
                 let shown = if trimmed.starts_with('/') {

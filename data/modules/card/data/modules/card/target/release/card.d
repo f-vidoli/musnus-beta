@@ -1,0 +1,1 @@
+/home/francesco-vidoli/Documents/projects/muSnuS/data/modules/card/./data/modules/card/target/release/card: /home/francesco-vidoli/Documents/projects/muSnuS/data/modules/card/src/main.rs /home/francesco-vidoli/Documents/projects/muSnuS/sdk/rust/src/lib.rs
