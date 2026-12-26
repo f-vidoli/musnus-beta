@@ -8,7 +8,8 @@ The design rule is simple: nothing outside `crates/server` opens the database. E
 
 ```text
 muSnuS/
-├── Cargo.toml                    Rust workspace (server, telegram bot, built-in inputs)
+├── Cargo.toml                    Rust workspace (server, telegram bot)
+├── data/modules/                 standalone module crates (calc, card, guide, ticker, ...)
 ├── token.json                    local secrets: Telegram token + API base/keys (git-ignored)
 ├── README.md                     this file
 ├── crates/
@@ -193,7 +194,8 @@ Installing input code runs its build (and therefore arbitrary build scripts/code
 ## Project layout
 
 ```
-Cargo.toml               workspace (server, telegram bot, input modules)
+Cargo.toml               workspace (server, telegram bot)
+data/modules/*/Cargo.toml  standalone crates for built-in inputs
 crates/server/           HTTP server, API, SQLite, module runner/installer
 data/modules/site/            the single static site (output module)
 data/modules/telegram/        Telegram bot (API-only output module)

@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Rust stable with cargo (the workspace builds with the current toolchain).
+- Rust stable with cargo. The root workspace builds the server and bot; built-in inputs (`calc`, `card`, `guide`, `ticker`) are standalone crates under `data/modules/` and build with `cargo build --release` inside their own folder.
 - `libsqlite3-dev` and `libssl-dev` (or pkg-config wrappers) for the default build; use `--features bundled-sqlite` to compile SQLite in. Runtime needs `libsqlite3-0`, `libssl3`, and `libcrypto3`.
 - `curl`, `jq`, `tar`, `python3`.
 - Optional: `google-chrome` (or another headless browser) for the front-end smoke check.

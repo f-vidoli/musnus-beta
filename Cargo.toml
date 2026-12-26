@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/server", "data/modules/telegram", "data/modules/calc", "data/modules/card", "data/modules/guide", "data/modules/ticker"]
+members = ["crates/server", "data/modules/telegram"]
+exclude = ["data/modules"]
 resolver = "2"
 
 [workspace.package]
