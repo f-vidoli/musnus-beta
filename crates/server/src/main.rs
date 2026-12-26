@@ -10,7 +10,7 @@ use musns_server::{
     state,
 };
 
-use axum::{routing::get, Router};
+use axum::{extract::State, response::IntoResponse, routing::get, Router};
 use clap::{Args, Parser, Subcommand};
 use rusqlite::params;
 use state::AppState;
@@ -41,6 +41,9 @@ struct Cli {
     /// Installed module folder (default: <data>/modules).
     #[arg(long, env = "MUSNS_MODULES_DIR")]
     modules_dir: Option<PathBuf>,
+    /// Custom folder (default: <root>/custom).
+    #[arg(long, env = "MUSNS_CUSTOM_DIR")]
+    custom_dir: Option<PathBuf>,
     /// Community name (overrides the settings file).
     #[arg(long, env = "MUSNS_NAME")]
     name: Option<String>,
@@ -227,6 +230,19 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+async fn style_css(State(app): State<AppState>) -> axum::response::Response {
+    let path = app.custom_dir.join("style.css");
+    let path = if path.is_file() { path } else { app.site_dir.join("style.css") };
+    match std::fs::read(&path) {
+        Ok(body) => (
+            [(axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8")],
+            body,
+        )
+            .into_response(),
+        Err(_) => axum::http::StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn run_server(cli: Cli) -> anyhow::Result<()> {
     let root = cli.root;
     let addr = cli.addr;
@@ -240,6 +256,10 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
     let modules_dir = modules_dir
         .or_else(|| std::env::var("MUSNS_MODULES_DIR").ok().map(PathBuf::from))
         .unwrap_or_else(|| data.join("modules"));
+    let custom_dir = cli
+        .custom_dir
+        .or_else(|| std::env::var("MUSNS_CUSTOM_DIR").ok().map(PathBuf::from))
+        .unwrap_or_else(|| root.join("custom"));
     let site = site.unwrap_or_else(|| modules_dir.join("site"));
     let db = db.unwrap_or_else(|| data.join("mu.db"));
 
@@ -317,6 +337,7 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
         pool,
         data_dir: data.clone(),
         modules_dir: modules_dir.clone(),
+        custom_dir: custom_dir.clone(),
         repo_root: root.clone(),
         site_dir: site.clone(),
         api_url: std::env::var("MUSNS_PUBLIC_URL").unwrap_or_else(|_| {
@@ -398,6 +419,7 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
         .route("/feed", get(outputs::serve_events))
         .route("/login", get(outputs::serve_login))
         .route("/register", get(outputs::serve_register))
+        .route("/style.css", get(style_css))
         .nest("/api", api::router())
         .fallback_service(ServeDir::new(&site))
         .with_state(app_state);

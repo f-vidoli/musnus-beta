@@ -15,6 +15,8 @@ pub struct AppState {
     pub data_dir: PathBuf,
     /// Directory holding installed modules (defaults to `<data>/modules`).
     pub modules_dir: PathBuf,
+    /// Community custom folder (modules, style, bot replies).
+    pub custom_dir: PathBuf,
     /// Repository root.
     pub repo_root: PathBuf,
     /// Directory containing the static site HTML/JS/CSS.

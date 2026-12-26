@@ -177,6 +177,20 @@ pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
         std::fs::write(&marker, "1")?;
     }
 
+    // Custom modules override built-ins with the same name on every start.
+    let custom_modules = app.custom_dir.join("modules");
+    if custom_modules.is_dir() {
+        for entry in std::fs::read_dir(&custom_modules).map_err(|e| AppError::internal(e.to_string()))? {
+            let entry = entry.map_err(|e| AppError::internal(e.to_string()))?;
+            if !entry.path().join("manifest.json").is_file() {
+                continue;
+            }
+            let dest = modules_dir.join(entry.file_name());
+            let _ = std::fs::remove_dir_all(&dest);
+            copy_dir(&entry.path(), &dest)?;
+        }
+    }
+
     for entry in std::fs::read_dir(&modules_dir).map_err(|e| AppError::internal(e.to_string()))? {
         let entry = entry.map_err(|e| AppError::internal(e.to_string()))?;
         if entry.file_name().to_string_lossy().starts_with('.') {
