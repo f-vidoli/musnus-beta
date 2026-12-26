@@ -530,6 +530,69 @@
     return card;
   }
 
+  function applyBranding(config) {
+    const name = config.community_name || "muSνS";
+    document.title = document.title.replace(/^μSνS/, name);
+    document.querySelectorAll(".brand").forEach((brand) => {
+      const label = brand.querySelector("span:last-child");
+      if (label) label.textContent = name;
+      const mark = brand.querySelector(".mark");
+      if (config.logo && mark) {
+        mark.textContent = "";
+        const image = document.createElement("img");
+        image.src = config.logo;
+        image.alt = "";
+        mark.appendChild(image);
+      } else if (mark) {
+        mark.textContent = "μ";
+      }
+    });
+    if (config.accent_color && config.accent_color.startsWith("#") && config.accent_color.length === 7) {
+      const value = config.accent_color.slice(1);
+      const red = parseInt(value.slice(0, 2), 16);
+      const green = parseInt(value.slice(2, 4), 16);
+      const blue = parseInt(value.slice(4, 6), 16);
+      const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+      const root = document.documentElement.style;
+      root.setProperty("--accent", config.accent_color);
+      root.setProperty("--accent-text", luminance > 0.5 ? "#111" : "#fff");
+    }
+  }
+
+  function applyI18n(dict) {
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const value = dict[el.dataset.i18n];
+      if (value != null) el.textContent = value;
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const value = dict[el.dataset.i18nPlaceholder];
+      if (value != null) el.placeholder = value;
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+      const value = dict[el.dataset.i18nAria];
+      if (value != null) el.setAttribute("aria-label", value);
+    });
+  }
+
+  async function initCommunity() {
+    try {
+      const config = await api("/config");
+      applyBranding(config);
+      const language = config.language || "en";
+      const load = async (path) => {
+        const response = await fetch(path, { headers: { Accept: "application/json" } });
+        return response.ok ? response.json() : null;
+      };
+      const dict = (await load(`/i18n/${encodeURIComponent(language)}.json`))
+        || (await load("/i18n/en.json"));
+      if (dict) applyI18n(dict);
+    } catch {
+      // The site still works without the config endpoint.
+    }
+  }
+
+  initCommunity();
+
   window.Musns = {
     api,
     bindAuth,

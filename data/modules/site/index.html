@@ -12,30 +12,30 @@
   <header class="topbar">
     <a class="brand" href="/"><span class="mark">μ</span><span>μSνS</span></a>
     <nav class="nav" aria-label="Main">
-      <a href="/" aria-current="page">Dashboard</a>
-      <a href="/browse">Browse</a>
-      <a href="/developers" data-admin-only>Developers</a>
+      <a href="/" aria-current="page" data-i18n="dashboard">Dashboard</a>
+      <a href="/browse" data-i18n="browse">Browse</a>
+      <a href="/developers" data-admin-only data-i18n="developers">Developers</a>
     </nav>
     <div id="auth" class="authbox"></div>
   </header>
 
   <main>
     <section class="hero">
-      <p class="eyebrow">Dashboard</p>
-      <h1>Your feed.</h1>
+      <p class="eyebrow" data-i18n="dashboard">Dashboard</p>
+      <h1 data-i18n="yourFeed">Your feed.</h1>
       <p class="row">
-        <a class="button ghost" href="/browse">Browse modules</a>
-        <button id="telegram-link-btn" class="ghost" type="button">Sync Telegram</button>
+        <a class="button ghost" href="/browse" data-i18n="browseModules">Browse modules</a>
+        <button id="telegram-link-btn" class="ghost" type="button" data-i18n="syncTelegram">Sync Telegram</button>
       </p>
       <p id="telegram-link-status" class="hint" role="status" hidden></p>
     </section>
 
     <section class="feed-section" aria-labelledby="feed-title">
       <div class="section-head">
-        <h2 id="feed-title">Your feed</h2>
+        <h2 id="feed-title" data-i18n="feedTitle">Your feed</h2>
         <div class="row">
           <span id="feed-status" class="hint" role="status"></span>
-          <button id="refresh" class="ghost" type="button">Refresh</button>
+          <button id="refresh" class="ghost" type="button" data-i18n="refresh">Refresh</button>
         </div>
       </div>
       <div id="personalized-feed" class="feed-list" aria-live="polite"></div>
@@ -43,7 +43,7 @@
   </main>
 
   <footer class="footer">
-    <span>μSνS</span>
+    <span data-i18n="brand">μSνS</span>
   </footer>
 
   <script src="/output.js?v=4"></script>
