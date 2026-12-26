@@ -12,79 +12,11 @@ pub fn snippet(text: &str, limit: usize) -> String {
         format!("{}...", flat.chars().take(limit).collect::<String>())
     }
 }
-pub fn strip_block_tag(input: &str, tag: &str) -> String {
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
-    let lower = input.to_ascii_lowercase();
-    let mut out = String::with_capacity(input.len());
-    let mut pos = 0;
-    while let Some(rel_start) = lower[pos..].find(&open) {
-        let start = pos + rel_start;
-        out.push_str(&input[pos..start]);
-        if let Some(rel_end) = lower[start..].find(&close) {
-            pos = start + rel_end + close.len();
-        } else {
-            pos = input.len();
-            break;
-        }
-    }
-    out.push_str(&input[pos..]);
-    out
-}
 pub fn html_to_text(raw: &str) -> String {
-    let s = strip_block_tag(raw, "script");
-    let s = strip_block_tag(&s, "style");
-    let s = strip_block_tag(&s, "head");
-    let mut out = String::with_capacity(s.len());
-    let mut in_tag = false;
-    let mut tag = String::new();
-    for ch in s.chars() {
-        if in_tag {
-            if ch == '>' {
-                in_tag = false;
-                let t = tag.trim().to_ascii_lowercase();
-                if matches!(
-                    t.split_whitespace().next().unwrap_or(""),
-                    "br" | "br/"
-                        | "/p"
-                        | "/div"
-                        | "/h1"
-                        | "/h2"
-                        | "/h3"
-                        | "/h4"
-                        | "/h5"
-                        | "/h6"
-                        | "/li"
-                        | "/tr"
-                ) {
-                    out.push('\n');
-                }
-                if t == "li" {
-                    out.push_str("• ");
-                }
-                tag.clear();
-            } else {
-                tag.push(ch);
-            }
-        } else if ch == '<' {
-            in_tag = true;
-        } else {
-            out.push(ch);
-        }
-    }
-    let decoded = out
-        .replace("&nbsp;", " ")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&");
-    decoded
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
+    html2text::from_read(raw.as_bytes(), 80)
+        .unwrap_or_default()
+        .trim()
+        .to_string()
 }
 pub fn format_board(b: &EventBoard) -> String {
     let trimmed = b.markdown.trim();
@@ -482,5 +414,27 @@ pub fn format_call_data(data: &Value) -> String {
             }
             lines.join("\n")
         }
+    }
+}
+
+#[cfg(test)]
+mod html_tests {
+    use super::html_to_text;
+
+    #[test]
+    fn drops_scripts_styles_and_decodes_entities() {
+        let out = html_to_text(
+            "<html><head><style>x{}</style><script>alert(1)</script></head><body><p>a &lt; b &amp; c</p></body></html>",
+        );
+        assert!(!out.contains("alert"));
+        assert!(!out.contains("x{}"));
+        assert!(out.contains("a < b & c"), "got: {out}");
+    }
+
+    #[test]
+    fn separates_blocks_and_lists() {
+        let out = html_to_text("<ul><li>one</li><li>two</li></ul><p>after</p>");
+        assert!(out.contains("one") && out.contains("two") && out.contains("after"));
+        assert!(out.lines().count() >= 3, "got: {out}");
     }
 }
