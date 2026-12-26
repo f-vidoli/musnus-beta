@@ -242,6 +242,7 @@ fn install_extracted(
     src: &Path,
     dest_root: &Path,
     requester: &str,
+    repo_root: &Path,
 ) -> Result<ModuleInfo, AppError> {
     let dest = dest_root.join(&manifest.name);
     if dest.exists() {
@@ -259,7 +260,7 @@ fn install_extracted(
     let entrypoint = if manifest.kind == "puppet" {
         String::new()
     } else if is_exec {
-        match build_input(&dest, manifest) {
+        match build_input(&dest, manifest, repo_root) {
             Ok(entrypoint) => entrypoint,
             Err(err) => {
                 let _ = std::fs::remove_dir_all(&dest);
@@ -349,11 +350,12 @@ pub async fn install(
     let dest_root = app.data_dir.join("modules");
     let requester_owned = requester.to_string();
     let pool = app.pool.clone();
+    let repo_root = app.repo_root.clone();
 
     let result = tokio::task::spawn_blocking(move || {
         extract_archive(&archive, &stage_path)?;
         let (src, manifest) = locate_manifest(&stage_path, effective_subdir.as_deref())?;
-        install_extracted(&pool, &manifest, &src, &dest_root, &requester_owned)
+        install_extracted(&pool, &manifest, &src, &dest_root, &requester_owned, &repo_root)
     })
     .await
     .map_err(|_| AppError::internal("install task failed"))?;

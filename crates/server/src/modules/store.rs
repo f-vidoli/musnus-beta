@@ -204,7 +204,7 @@ pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
             && !dest.join(&entrypoint).is_file()
         {
             println!("building {} module '{}'...", manifest.kind, manifest.name);
-            entrypoint = match build_input(&dest, &manifest) {
+            entrypoint = match build_input(&dest, &manifest, &app.repo_root) {
                 Ok(path) => path,
                 Err(err) => {
                     eprintln!("warning: could not build {}: {err}", manifest.name);
@@ -218,6 +218,11 @@ pub fn ensure_modules(app: &AppState) -> Result<(), AppError> {
                 manifest.name, entrypoint
             );
             continue;
+        }
+        if (manifest.kind == "input" || manifest.kind == "developer")
+            && dest.join(&entrypoint).is_file()
+        {
+            super::build::ensure_executable(&dest.join(&entrypoint))?;
         }
         upsert_module(&conn, &manifest, &dest.to_string_lossy(), &entrypoint)?;
         println!("registered {} module '{}'", manifest.kind, manifest.name);

@@ -71,8 +71,21 @@ pub fn invoke(
         "args": args,
     });
 
+    // Script modules import the bundled SDK from the server checkout. Installed
+    // modules may live outside the repo, but the server always provides it.
+    let sdk_python = app.repo_root.join("sdk/python");
+    let pythonpath = match std::env::var_os("PYTHONPATH") {
+        Some(existing) if !existing.is_empty() => format!(
+            "{}:{}",
+            sdk_python.display(),
+            std::env::var("PYTHONPATH").unwrap_or_default()
+        ),
+        _ => sdk_python.display().to_string(),
+    };
+
     let mut child = std::process::Command::new(&executable)
         .current_dir(&dir)
+        .env("PYTHONPATH", pythonpath)
         .env("MUSNS_API_URL", &app.api_url)
         .env("MUSNS_API_KEY", &row.api_key)
         .env("MUSNS_MODULE_NAME", &row.name)

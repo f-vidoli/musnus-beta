@@ -3,21 +3,71 @@
 use crate::error::AppError;
 use super::manifest::{resolved_entrypoint, Manifest};
 use std::path::Path;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use std::time::Duration;
 use wait_timeout::ChildExt;
 
-pub fn build_input(dest: &Path, manifest: &Manifest) -> Result<String, AppError> {
-    let command = manifest
+/// Make an executable bit set on Unix. Deployments that run a script module
+/// need this even when the archive lost the mode.
+pub(crate) fn ensure_executable(path: &Path) -> Result<(), AppError> {
+    #[cfg(unix)]
+    {
+        let mut permissions = std::fs::metadata(path)?.permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(path, permissions)?;
+    }
+    Ok(())
+}
+
+fn build_command(manifest: &Manifest, dest: &Path, repo_root: &Path) -> Option<String> {
+    let configured = manifest
         .build
         .as_ref()
-        .and_then(|build| build.command.clone())
-        .unwrap_or_else(|| "cargo build --release".to_string());
+        .and_then(|build| build.command.clone());
+    if configured.is_some() || !dest.join("Cargo.toml").is_file() {
+        return configured;
+    }
+    let mut command = "cargo build --release".to_string();
+    // Modules may declare musns-sdk as a git dependency. Patch it to the SDK
+    // in this checkout so builds work from a --data directory and without a
+    // published SDK version.
+    let cargo_toml = std::fs::read_to_string(dest.join("Cargo.toml")).unwrap_or_default();
+    if cargo_toml.contains("musns-sdk") && cargo_toml.contains("git") {
+        let sdk = repo_root.join("sdk/rust");
+        command.push_str(&format!(
+            " --config 'patch.\"https://github.com/f-vidoli/musnus-beta\".musns-sdk.path=\"{}\"'",
+            sdk.display()
+        ));
+    }
+    Some(command)
+}
+
+pub fn build_input(
+    dest: &Path,
+    manifest: &Manifest,
+    repo_root: &Path,
+) -> Result<String, AppError> {
+    let entrypoint = resolved_entrypoint(manifest);
     let timeout_secs = manifest
         .build
         .as_ref()
         .and_then(|build| build.timeout_secs)
         .unwrap_or(300);
+    let Some(command) = build_command(manifest, dest, repo_root) else {
+        let path = dest.join(&entrypoint);
+        if !path.is_file() {
+            return Err(AppError::bad_gateway(format!(
+                "entrypoint '{}' for script module '{}' does not exist in {}",
+                entrypoint,
+                manifest.name,
+                dest.display()
+            )));
+        }
+        ensure_executable(&path)?;
+        return Ok(entrypoint);
+    };
 
     let stdout_path = dest.join(".build.stdout");
     let stderr_path = dest.join(".build.stderr");
@@ -44,7 +94,17 @@ pub fn build_input(dest: &Path, manifest: &Manifest) -> Result<String, AppError>
             let _ = std::fs::remove_file(&stderr_path);
 
             if status.success() {
-                Ok(resolved_entrypoint(manifest))
+                let path = dest.join(&entrypoint);
+                if !path.is_file() {
+                    return Err(AppError::bad_gateway(format!(
+                        "build succeeded for '{}' but entrypoint '{}' is missing in {}",
+                        manifest.name,
+                        entrypoint,
+                        dest.display()
+                    )));
+                }
+                ensure_executable(&path)?;
+                Ok(entrypoint)
             } else {
                 let mut output = stdout;
                 output.push_str(&stderr);

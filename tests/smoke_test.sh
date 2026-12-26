@@ -316,6 +316,56 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/modules/smoke-c
 [ "$CODE" = "404" ] || fail "call after remove returned $CODE, expected 404"
 echo "ok: removed module is gone"
 
+# Install a script module (Python, no Cargo.toml, no build command) whose
+# entrypoint is not executable. The server must chmod it and run it; a manifest
+# with a missing entrypoint must fail cleanly and not register.
+mkdir -p "$TMP/scriptmod"
+cat > "$TMP/scriptmod/manifest.json" <<'JSON'
+{"name":"smoke-script","kind":"input","version":"1.0.0","description":"Script test","entrypoint":"main.py","functions":[{"name":"echo","params":[{"name":"text","type":"string","description":"Text"}]}]}
+JSON
+cat > "$TMP/scriptmod/main.py" <<'PY'
+#!/usr/bin/env python3
+import json, sys
+request = json.loads(sys.stdin.readline())
+args = request.get("args") or {}
+print(json.dumps({"ok": True, "data": {"echo": args.get("text", "")}}))
+PY
+chmod 644 "$TMP/scriptmod/main.py"
+tar czf "$TMP/scriptmod.tar.gz" -C "$TMP/scriptmod" .
+SCRIPT_INSTALL=$(curl -s -X POST "$BASE/api/modules/install" \
+  -H "Authorization: Bearer $ADMIN" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg url "file://$TMP/scriptmod.tar.gz" '{url:$url}')")
+check_json "install script module without executable bit" \
+  '.ok == true and .module.name == "smoke-script"' "$SCRIPT_INSTALL"
+INSTALLED_MODE=$(stat -c '%a' "$TMP/data/modules/smoke-script/main.py")
+[ "$INSTALLED_MODE" = "755" ] || fail "installed script entrypoint mode is $INSTALLED_MODE, expected 755"
+echo "ok: installed script entrypoint is executable"
+SCRIPT_CALL=$(curl -s -X POST "$BASE/api/modules/smoke-script/call" \
+  -H "Authorization: Bearer $ADMIN" \
+  -H 'Content-Type: application/json' \
+  -d '{"function":"echo","args":{"text":"hi"}}')
+check_json "script module callable" '.ok == true and .data.echo == "hi"' "$SCRIPT_CALL"
+
+mkdir -p "$TMP/badscript"
+cat > "$TMP/badscript/manifest.json" <<'JSON'
+{"name":"smoke-bad-script","kind":"input","entrypoint":"missing.py","functions":[]}
+JSON
+tar czf "$TMP/badscript.tar.gz" -C "$TMP/badscript" .
+BAD_INSTALL=$(curl -s -o "$TMP/badresp.json" -w '%{http_code}' -X POST "$BASE/api/modules/install" \
+  -H "Authorization: Bearer $ADMIN" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg url "file://$TMP/badscript.tar.gz" '{url:$url}')")
+case "$BAD_INSTALL" in
+  400|502) ;;
+  *) fail "missing script entrypoint returned $BAD_INSTALL, expected 400 or 502" ;;
+esac
+grep -q "entrypoint 'missing.py'" "$TMP/badresp.json" || fail "missing entrypoint error is not clear"
+check_json "failed script install not registered" \
+  '[.modules[].name] | index("smoke-bad-script") == null' \
+  "$(curl -s "$BASE/api/modules" -H "Authorization: Bearer $ADMIN")"
+echo "ok: missing script entrypoint fails with a clear error and leaves no module"
+
 # Install a developer module: runs like an input module for admins/modules,
 # but stays hidden from regular users in lists, manifests, calls, events, and feed.
 mkdir -p "$TMP/devmod"

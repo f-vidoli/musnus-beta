@@ -249,7 +249,7 @@ pub async fn update_module(
     }
     let manifest: modules::Manifest = serde_json::from_str(&row.manifest)
         .map_err(|e| AppError::internal(format!("stored manifest is invalid: {e}")))?;
-    let entrypoint = modules::build_input(std::path::Path::new(&row.source), &manifest)?;
+    let entrypoint = modules::build_input(std::path::Path::new(&row.source), &manifest, &app.repo_root)?;
     conn.execute(
         "UPDATE modules SET entrypoint = ?1 WHERE id = ?2",
         params![entrypoint, row.id],
