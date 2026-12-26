@@ -98,6 +98,29 @@ enum Command {
         #[arg(long, env = "MUSNS_CUSTOM_DIR", default_value = "custom")]
         custom: PathBuf,
     },
+    /// Create a new module folder (`module new`, use --frontend for an output).
+    Module {
+        #[command(subcommand)]
+        action: ModuleAction,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ModuleAction {
+    New(ModuleNewArgs),
+}
+
+#[derive(Args, Debug)]
+struct ModuleNewArgs {
+    name: String,
+    #[arg(long)]
+    frontend: bool,
+    /// Project root (default: current directory).
+    #[arg(long, env = "MUSNS_ROOT", default_value = ".")]
+    root: PathBuf,
+    /// Installed module folder (default: <root>/data/modules).
+    #[arg(long, env = "MUSNS_MODULES_DIR")]
+    modules_dir: Option<PathBuf>,
 }
 
 #[derive(Args, Debug)]
@@ -164,6 +187,47 @@ struct InitArgs {
 }
 
 /// Handle `musns-server init`: write custom/settings.toml and create the admin.
+fn run_module_new(name: &str, frontend: bool, root: &Path, modules_dir: Option<&Path>) -> anyhow::Result<()> {
+    let dir = modules_dir
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| root.join("data/modules"))
+        .join(name);
+    std::fs::create_dir_all(&dir)?;
+    if frontend {
+        let manifest = format!(
+            "{{\n  \"name\": \"{}\",\n  \"kind\": \"output\",\n  \"entrypoint\": \"index.html\"\n}}\n",
+            name.replace('"', "\\\"")
+        );
+        std::fs::write(dir.join("manifest.json"), manifest)?;
+        let html = format!(
+            "<!doctype html>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<link rel=\"stylesheet\" href=\"/style.css\">\n<main id=\"app\"></main>\n<script src=\"/sdk/musns.js\"></script>\n<script>\n  musns.frontend = \"{}\"\n    .replace(\"{}\", \"\")\n    .trim();\n  musns.requireLogin()\n    .then(() => musns.form(document.getElementById(\"app\"), \"{}\", \"main\"))\n    .catch((error) => {{ document.getElementById(\"app\").textContent = error.message; }});\n</script>\n",
+            name.replace('"', "\\\""),
+            name,
+            name
+        );
+        std::fs::write(dir.join("index.html"), html)?;
+    } else {
+        std::fs::write(
+            dir.join("manifest.json"),
+            format!(
+                "{{\n  \"name\": \"{}\",\n  \"kind\": \"input\",\n  \"entrypoint\": \"main.py\",\n  \"build\": {{ \"command\": \"true\" }},\n  \"functions\": [{{ \"name\": \"greet\", \"params\": [{{ \"name\": \"who\", \"required\": false }}] }}]\n}}\n",
+                name.replace('"', "\\\"")
+            ),
+        )?;
+        std::fs::write(
+            dir.join("main.py"),
+            "#!/usr/bin/env python3\nimport musns\n\n\n@musns.function\ndef greet(who: str = \"world\"):\n    return {\"reply\": f\"Hello {who}\"}\n\n\nmusns.run()\n",
+        )?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(dir.join("main.py"), std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    println!("created {} (edit manifest.json and the UI/entry point)", dir.display());
+    Ok(())
+}
+
 fn run_init(args: InitArgs) -> anyhow::Result<()> {
     use std::io::{self, IsTerminal, Write};
 
@@ -396,7 +460,22 @@ async fn main() -> anyhow::Result<()> {
             data,
             custom,
         }) => musns_server::backup::extract_archive(&archive, &data, &custom).map_err(Into::into),
+        Some(Command::Module {
+            action: ModuleAction::New(args),
+        }) => run_module_new(&args.name, args.frontend, &args.root, args.modules_dir.as_deref()),
         None => run_server(cli).await,
+    }
+}
+
+async fn sdk_js(State(app): State<AppState>) -> axum::response::Response {
+    let path = app.repo_root.join("sdk/musns.js");
+    match std::fs::read(&path) {
+        Ok(body) => (
+            [(axum::http::header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+            body,
+        )
+            .into_response(),
+        Err(_) => axum::http::StatusCode::NOT_FOUND.into_response(),
     }
 }
 
@@ -623,6 +702,7 @@ async fn run_server(cli: Cli) -> anyhow::Result<()> {
         .route("/login", get(outputs::serve_login))
         .route("/register", get(outputs::serve_register))
         .route("/style.css", get(style_css))
+        .route("/sdk/musns.js", get(sdk_js))
         .nest("/api", api::router())
         .fallback_service(ServeDir::new(&site))
         .with_state(app_state);
