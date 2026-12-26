@@ -21,6 +21,42 @@ pub(crate) fn ensure_executable(path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+/// A module copied into the data directory may have a relative path dependency
+/// on musns-sdk that was correct next to the source tree but not there. Point
+/// it at the SDK bundled with this server checkout.
+fn ensure_sdk_dependency(dest: &Path, repo_root: &Path) {
+    let manifest = dest.join("Cargo.toml");
+    let Ok(text) = std::fs::read_to_string(&manifest) else {
+        return;
+    };
+    if !text.contains("musns-sdk") {
+        return;
+    }
+    let Some(line) = text
+        .lines()
+        .find(|line| line.contains("musns-sdk") && line.contains("path"))
+    else {
+        return;
+    };
+    let Some(start) = line.find("path = \"").map(|index| index + "path = \"".len()) else {
+        return;
+    };
+    let Some(relative_len) = line[start..].find('"') else {
+        return;
+    };
+    let relative = &line[start..start + relative_len];
+    if dest.join(relative).join("Cargo.toml").is_file() {
+        return;
+    }
+    let absolute = repo_root.join("sdk/rust");
+    let rewritten = text.replacen(
+        &format!("path = \"{relative}\""),
+        &format!("path = \"{}\"", absolute.display()),
+        1,
+    );
+    let _ = std::fs::write(manifest, rewritten);
+}
+
 fn build_command(manifest: &Manifest, dest: &Path, repo_root: &Path) -> Option<String> {
     let configured = manifest
         .build
@@ -49,6 +85,7 @@ pub fn build_input(
     manifest: &Manifest,
     repo_root: &Path,
 ) -> Result<String, AppError> {
+    ensure_sdk_dependency(dest, repo_root);
     let entrypoint = resolved_entrypoint(manifest);
     let timeout_secs = manifest
         .build

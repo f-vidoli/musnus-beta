@@ -1,0 +1,12 @@
+{
+  "name": "counter",
+  "kind": "input",
+  "version": "1.0.0",
+  "description": "Example module using a named variable.",
+  "entrypoint": "main.py",
+  "functions": [
+    {"name": "reset", "params": []},
+    {"name": "increment", "params": []},
+    {"name": "get", "params": []}
+  ]
+}

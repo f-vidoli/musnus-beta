@@ -1,0 +1,11 @@
+{
+  "name": "hello",
+  "kind": "input",
+  "version": "1.0.0",
+  "description": "Minimal Python module: greet someone and read a puppet.",
+  "entrypoint": "main.py",
+  "functions": [
+    {"name": "greet", "params": [{"name": "who", "type": "string", "description": "Person to greet"}]},
+    {"name": "lamp_state", "params": []}
+  ]
+}

@@ -1,39 +1,25 @@
+//! card: publishes interactive cards. Built on the Rust SDK.
+//!
+//! The module publishes HTML events and returns either a fallback payload, an
+//! abstract output, or per-frontend output for the site and Telegram.
+
+use musns_sdk::run;
 use serde_json::{json, Value};
-use std::io::{self, BufRead, Write};
-use std::time::Duration;
 
 fn publish(title: &str, html: &str) -> Result<i64, String> {
-    let base = std::env::var("MUSNS_API_URL").map_err(|_| "missing MUSNS_API_URL".to_string())?;
-    let key = std::env::var("MUSNS_API_KEY").map_err(|_| "missing MUSNS_API_KEY".to_string())?;
-    let url = format!("{}/api/modules/card/events", base.trim_end_matches('/'));
-    let resp = ureq::post(&url)
-        .timeout(Duration::from_secs(10))
-        .set("Authorization", &format!("Bearer {key}"))
-        .send_json(json!({ "title": title, "body": html, "format": "html" }))
-        .map_err(|err| format!("publish failed: {err}"))?;
-    let value: Value = resp
-        .into_json()
-        .map_err(|err| format!("invalid JSON from server: {err}"))?;
-    if !value.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-        return Err(value
-            .get("error")
-            .and_then(Value::as_str)
-            .unwrap_or("unknown API error")
-            .to_string());
-    }
-    value
-        .get("feed_id")
-        .and_then(Value::as_i64)
+    let response = musns_sdk::publish(title, html, "html", true)?;
+    response["feed_id"]
+        .as_i64()
         .ok_or_else(|| "publish returned no feed_id".to_string())
 }
 
-fn str_arg(args: &Value, name: &str, fallback: &str) -> String {
-    args.get(name)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .unwrap_or(fallback)
-        .to_string()
+fn str_arg(args: &musns_sdk::Args, name: &str, fallback: &str) -> String {
+    let value = args.str_or(name, fallback).trim();
+    if value.is_empty() {
+        fallback.to_string()
+    } else {
+        value.to_string()
+    }
 }
 
 fn esc(s: &str) -> String {
@@ -82,9 +68,7 @@ document.getElementById('card-ping').onclick = () => callCard('ping', {});
         .to_string()
 }
 
-fn handle(req: &Value) -> Result<Value, String> {
-    let function = req.get("function").and_then(Value::as_str).unwrap_or("");
-    let args = req.get("args").unwrap_or(&Value::Null);
+fn handle(function: &str, args: &musns_sdk::Args) -> Result<Value, String> {
     let data = match function {
         "page" => {
             let feed_id = publish("Card: interactive page", &interactive_page())?;
@@ -162,24 +146,9 @@ fn handle(req: &Value) -> Result<Value, String> {
         }
         _ => return Err(format!("unknown function '{function}'")),
     };
-    Ok(json!({ "ok": true, "data": data }))
+    Ok(data)
 }
 
 fn main() {
-    let stdin = io::stdin();
-    let mut stdout = io::stdout();
-    for line in stdin.lock().lines().map_while(Result::ok) {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let resp = serde_json::from_str::<Value>(trimmed)
-            .map_err(|e| format!("invalid JSON request: {e}"))
-            .and_then(|req| handle(&req))
-            .unwrap_or_else(|e| json!({ "ok": false, "error": e }));
-        if writeln!(stdout, "{resp}").is_err() {
-            break;
-        }
-        let _ = stdout.flush();
-    }
+    run(|function, args| handle(function, args));
 }

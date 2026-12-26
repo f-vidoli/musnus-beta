@@ -25,6 +25,12 @@ impl Args {
         Self { raw }
     }
 
+    /// Read a raw argument value (for JSON-typed parameters such as conversation
+    /// state), or `None` when it is missing.
+    pub fn get(&self, name: &str) -> Option<&Value> {
+        self.raw.get(name)
+    }
+
     /// Read a string argument, or an error.
     pub fn str(&self, name: &str) -> Result<&str, String> {
         match self.raw.get(name) {

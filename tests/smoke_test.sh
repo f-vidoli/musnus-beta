@@ -50,7 +50,7 @@ MUSNS_RUN_BOT=0 TELEGRAM_BOT_TOKEN=smoketoken "$BIN" --addr 127.0.0.1:$PORT --da
   >"$TMP/server.log" 2>&1 &
 SERVER_PID=$!
 
-for _ in $(seq 1 200); do
+for _ in $(seq 1 600); do
   if curl -sf "$BASE/api/health" >/dev/null; then break; fi
   sleep 0.2
 done

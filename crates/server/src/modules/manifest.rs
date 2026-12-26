@@ -313,29 +313,41 @@ fn derive_ui(manifest: &Manifest) -> UiSpec {
                 .params
                 .iter()
                 .map(|p| {
-                    let options = match p.param_type.as_str() {
-                        "boolean" | "bool" => vec![
-                            UiOption {
-                                value: "true".to_string(),
-                                label: "Yes".to_string(),
-                            },
-                            UiOption {
-                                value: "false".to_string(),
-                                label: "No".to_string(),
-                            },
-                        ],
-                        _ => vec![],
+                    let label = if p.label.is_empty() {
+                        nice_label(&p.name)
+                    } else {
+                        p.label.clone()
+                    };
+                    let prompt = if !p.prompt.is_empty() {
+                        p.prompt.clone()
+                    } else if !p.description.is_empty() {
+                        p.description.clone()
+                    } else {
+                        format!("{label}?")
+                    };
+                    let options = if !p.options.is_empty() {
+                        p.options.clone()
+                    } else {
+                        match p.param_type.as_str() {
+                            "boolean" | "bool" => vec![
+                                UiOption {
+                                    value: "true".to_string(),
+                                    label: "Yes".to_string(),
+                                },
+                                UiOption {
+                                    value: "false".to_string(),
+                                    label: "No".to_string(),
+                                },
+                            ],
+                            _ => vec![],
+                        }
                     };
                     UiField {
                         name: p.name.clone(),
-                        label: nice_label(&p.name),
+                        label,
                         field_type: p.param_type.clone(),
-                        prompt: if p.description.is_empty() {
-                            format!("{}?", nice_label(&p.name))
-                        } else {
-                            p.description.clone()
-                        },
-                        required: true,
+                        prompt,
+                        required: p.required,
                         description: p.description.clone(),
                         options,
                     }
