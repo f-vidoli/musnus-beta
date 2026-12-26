@@ -1,0 +1,1 @@
+/home/francesco-vidoli/Documents/projects/muSnuS/data/modules/guide/./data/modules/guide/target/release/guide: /home/francesco-vidoli/Documents/projects/muSnuS/data/modules/guide/src/main.rs /home/francesco-vidoli/Documents/projects/muSnuS/sdk/rust/src/lib.rs

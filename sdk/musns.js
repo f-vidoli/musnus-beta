@@ -69,7 +69,7 @@
     return node;
   }
 
-  function render(node, result) {
+  function render(node, result, module, functionName) {
     node.replaceChildren();
     const output = result.output || result.data;
     if (!output) return;
@@ -80,7 +80,7 @@
       (abstract.actions || []).forEach((action) => {
         const button = el("button", "", action.label);
         button.addEventListener("click", () =>
-          call(action.module || "", action.function, action.args || {}).then((r) => render(node, r))
+          call(action.module || "", action.function, action.args || {}).then((r) => render(node, r, action.module || "", action.function))
         );
         node.appendChild(button);
       });
@@ -88,6 +88,20 @@
       const outputs = output.outputs || {};
       const chosen = outputs[global.musns?.frontend] || outputs.site || outputs[Object.keys(outputs)[0]];
       if (chosen) render(node, { output: chosen, data: result.data });
+    } else if (output.reply || output.options) {
+      node.appendChild(el("p", "", output.reply || ""));
+      (output.options || []).forEach((option) => {
+        const button = el("button", "", option.label);
+        button.addEventListener("click", async () => {
+          try {
+            const result = await call(module, functionName, { text: option.value, state: output.state || {} });
+            render(node, result, module, functionName);
+          } catch (error) {
+            node.appendChild(el("p", "error", error.message));
+          }
+        });
+        node.appendChild(button);
+      });
     } else {
       node.appendChild(el("pre", "", JSON.stringify(output, null, 2)));
     }
@@ -128,7 +142,7 @@
           args[param.name] = value.type === "checkbox" ? value.checked : value.value;
         });
         const result = await call(module, functionName, args);
-        render(node, result);
+        render(node, result, module, functionName);
       } catch (error) {
         node.appendChild(el("p", "error", error.message));
       }
