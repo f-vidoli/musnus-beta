@@ -1,0 +1,7 @@
+target/
+data/mu.db
+data/keys.json
+data/bot_token
+token.json
+custom/settings.toml
+.git/

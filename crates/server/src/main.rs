@@ -15,7 +15,7 @@ use clap::{Args, Parser, Subcommand};
 use rusqlite::params;
 use serde_json::Value;
 use state::AppState;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tower_http::services::ServeDir;
 
 #[derive(Parser, Debug)]
@@ -73,6 +73,8 @@ enum Command {
         #[command(flatten)]
         args: UserArgs,
     },
+    /// Create a community setup (settings, admin account, optional bot token).
+    Init(InitArgs),
 }
 
 #[derive(Args, Debug)]
@@ -105,6 +107,139 @@ struct UserArgs {
     password: Option<String>,
     #[arg(long)]
     scopes: Option<String>,
+}
+
+#[derive(Args, Debug)]
+struct InitArgs {
+    /// Project root (default: current directory).
+    #[arg(long, env = "MUSNS_ROOT", default_value = ".")]
+    root: PathBuf,
+    /// Data directory (default: <root>/data).
+    #[arg(long, env = "MUSNS_DATA")]
+    data: Option<PathBuf>,
+    /// Settings file (default: <root>/custom/settings.toml).
+    #[arg(long, env = "MUSNS_SETTINGS")]
+    settings: Option<PathBuf>,
+    /// Community name (prompted when omitted).
+    #[arg(long, env = "MUSNS_NAME")]
+    name: Option<String>,
+    /// Language code (default: en).
+    #[arg(long, env = "MUSNS_LANGUAGE", default_value = "en")]
+    language: Option<String>,
+    /// Admin username (prompted when omitted).
+    #[arg(long)]
+    username: Option<String>,
+    /// Admin password (prompted when omitted).
+    #[arg(long)]
+    password: Option<String>,
+    /// Optional Telegram bot token (written to data/bot_token, not settings).
+    #[arg(long)]
+    bot_token: Option<String>,
+    /// Overwrite an existing settings file/admin without confirmation.
+    #[arg(long)]
+    force: bool,
+}
+
+/// Handle `musns-server init`: write custom/settings.toml and create the admin.
+fn run_init(args: InitArgs) -> anyhow::Result<()> {
+    use std::io::{self, IsTerminal, Write};
+
+    let root = args.root;
+    let data = args.data.unwrap_or_else(|| root.join("data"));
+    let settings = args
+        .settings
+        .unwrap_or_else(|| root.join("custom/settings.toml"));
+    let interactive = io::stdin().is_terminal();
+
+    let mut name = args.name;
+    let language_given = args.language.is_some();
+    let mut language = args.language.unwrap_or_else(|| "en".to_string());
+    let mut username = args.username;
+    let mut password = args.password;
+    let bot_token = args.bot_token;
+
+    if settings.exists() && !args.force {
+        if !interactive {
+            anyhow::bail!(
+                "{} already exists; re-run with --force to overwrite it",
+                settings.display()
+            );
+        }
+        print!("{} already exists. Overwrite? [y/N] ", settings.display());
+        io::stdout().flush()?;
+        let mut answer = String::new();
+        io::stdin().read_line(&mut answer)?;
+        if !answer.trim().eq_ignore_ascii_case("y") {
+            anyhow::bail!("aborted; existing setup left unchanged");
+        }
+    }
+
+    let prompt = |label: &str, value: &mut Option<String>| -> anyhow::Result<()> {
+        if value.is_some() {
+            return Ok(());
+        }
+        print!("{label}: ");
+        io::stdout().flush()?;
+        let mut input = String::new();
+        io::stdin().read_line(&mut input)?;
+        *value = Some(input.trim().to_string());
+        Ok(())
+    };
+
+    if interactive || name.is_none() || username.is_none() || password.is_none() {
+        prompt("Community name", &mut name)?;
+        if language == "en" && !language_given {
+            print!("Language [en]: ");
+            io::stdout().flush()?;
+            let mut input = String::new();
+            io::stdin().read_line(&mut input)?;
+            if !input.trim().is_empty() {
+                language = input.trim().to_string();
+            }
+        }
+        prompt("Admin username", &mut username)?;
+        prompt("Admin password", &mut password)?;
+    }
+
+    let name = name.filter(|value| !value.is_empty()).unwrap_or_else(|| "muSnuS".to_string());
+    let username = username.ok_or_else(|| anyhow::anyhow!("--username is required"))?;
+    let password = password.ok_or_else(|| anyhow::anyhow!("--password is required"))?;
+    if password.len() < 6 {
+        anyhow::bail!("password must be at least 6 characters");
+    }
+
+    std::fs::create_dir_all(settings.parent().unwrap_or_else(|| Path::new(".")))?;
+    std::fs::create_dir_all(&data)?;
+    let settings_text = format!(
+        "community_name = {}\nlogo = \"\"\naccent_color = \"\"\nlanguage = {}\npublic_address = \"\"\nregistration = \"open\"\nenabled_modules = []\n",
+                toml_string(&name),
+                toml_string(&language),
+    );
+    std::fs::write(&settings, settings_text)?;
+    if let Some(token) = bot_token.filter(|value| !value.is_empty()) {
+        std::fs::write(data.join("bot_token"), token)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(data.join("bot_token"), std::fs::Permissions::from_mode(0o600));
+        }
+    }
+
+    let pool = db::init(&data.join("mu.db"))?;
+    match auth::create_user(&pool, &username, &password, "admin") {
+        Ok(_) => println!("created admin user '{username}'"),
+        Err(err) => println!("admin user not created: {err}"),
+    }
+    println!(
+        "setup complete: {} (admin: {username}). Start with `musns-server --root {}`.",
+        settings.display(),
+        root.display()
+    );
+    Ok(())
+}
+
+fn toml_string(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// Handle the `key` subcommand: create, list, or revoke API keys.
@@ -227,6 +362,7 @@ async fn main() -> anyhow::Result<()> {
     match cli.command {
         Some(Command::Key(args)) => return run_key_command(args),
         Some(Command::User { action, args }) => return run_user_command(action, args),
+        Some(Command::Init(args)) => return run_init(args),
         None => run_server(cli).await,
     }
 }
