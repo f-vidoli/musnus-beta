@@ -8,7 +8,6 @@ use crate::state::AppState;
 use crate::error::AppError;
 use axum::{
     extract::{Path, State},
-    http::HeaderMap,
     Json,
 };
 use rusqlite::params;

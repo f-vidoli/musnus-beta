@@ -1,7 +1,7 @@
 //! Module catalog, invocation, installation, removal, and rebuild routes.
 
 use super::*;
-use crate::auth::{authenticate, authenticate_optional};
+use crate::auth::authenticate_optional;
 use crate::modules::{self, ModuleRow};
 use crate::settings::ModuleInstall;
 use super::events::event_board_path;
@@ -33,13 +33,6 @@ pub struct CallRequest {
     pub args: Option<Value>,
     #[serde(default)]
     pub frontend: Option<String>,
-}
-fn caller_is_admin(pool: &crate::db::DbPool, headers: &HeaderMap) -> bool {
-    authenticate_optional(pool, headers)
-        .ok()
-        .flatten()
-        .map(|key| key.has("admin"))
-        .unwrap_or(false)
 }
 pub async fn list_modules(
     State(app): State<AppState>,

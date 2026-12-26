@@ -8,7 +8,6 @@ use crate::state::AppState;
 use crate::error::AppError;
 use axum::{
     extract::{Path, State},
-    http::HeaderMap,
     Json,
 };
 use serde_json::{json, Value};
@@ -52,7 +51,7 @@ fn delete_subscription(
     }
 }
 pub async fn get_me(
-    State(app): State<AppState>,
+    State(_app): State<AppState>,
     auth: Auth,
 ) -> Result<Json<Value>, AppError> {
     let key = auth.0.clone();

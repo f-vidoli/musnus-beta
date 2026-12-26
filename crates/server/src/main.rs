@@ -6,7 +6,7 @@
 
 use musns_server::{
     api, auth, db, modules, outputs,
-    settings::{self, Registration, Settings},
+    settings::{Registration, Settings},
     state,
 };
 
@@ -241,8 +241,8 @@ fn run_init(args: InitArgs) -> anyhow::Result<()> {
     let mut name = args.name;
     let language_given = args.language.is_some();
     let mut language = args.language.unwrap_or_else(|| "en".to_string());
-    let mut username = args.username;
-    let mut password = args.password;
+    let username = args.username;
+    let password = args.password;
     let bot_token = args.bot_token;
 
     if settings.exists() && !args.force {
@@ -337,8 +337,8 @@ fn run_key_command(args: KeyArgs) -> anyhow::Result<()> {
     let db_path = args.db;
     let label = args.label;
     let scopes = args.scopes;
-    let mut list = args.list;
-    let mut revoke = args.revoke;
+    let list = args.list;
+    let revoke = args.revoke;
 
     if let Some(parent) = std::path::Path::new(&db_path).parent() {
         std::fs::create_dir_all(parent)?;
@@ -397,11 +397,11 @@ fn run_key_command(args: KeyArgs) -> anyhow::Result<()> {
 /// Manage username/password accounts without starting the HTTP server.
 fn run_user_command(action: UserAction, args: UserArgs) -> anyhow::Result<()> {
     let db_path = args.db;
-    let mut list = matches!(action, UserAction::List);
-    let mut add = matches!(action, UserAction::Add);
-    let mut username = args.username;
-    let mut password = args.password;
-    let mut scopes = args.scopes;
+    let list = matches!(action, UserAction::List);
+    let add = matches!(action, UserAction::Add);
+    let username = args.username;
+    let password = args.password;
+    let scopes = args.scopes;
 
     if let Some(parent) = std::path::Path::new(&db_path).parent() {
         std::fs::create_dir_all(parent)?;

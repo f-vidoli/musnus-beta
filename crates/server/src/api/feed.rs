@@ -6,7 +6,6 @@ use crate::state::AppState;
 use crate::error::AppError;
 use axum::{
     extract::State,
-    http::HeaderMap,
     Json,
 };
 use serde_json::{json, Value};

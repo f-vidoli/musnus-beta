@@ -1,6 +1,5 @@
 //! Telegram bot token and chat-link endpoints.
 
-use super::*;
 use crate::state::AppState;
 use super::Auth;
 use super::accounts::principal_json;

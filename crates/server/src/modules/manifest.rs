@@ -69,30 +69,6 @@ pub struct ParamSpec {
 }
 
 impl ParamSpec {
-    /// Fill derived defaults so every frontend sees the same field metadata.
-    fn apply_defaults(&mut self) {
-        if self.label.is_empty() {
-            self.label = nice_label(&self.name);
-        }
-        if self.param_type.is_empty() {
-            self.param_type = "string".to_string();
-        }
-        if self.prompt.is_empty() {
-            self.prompt = format!("Enter {}", self.label);
-        }
-        if self.options.is_empty() && matches!(self.param_type.as_str(), "boolean" | "bool") {
-            self.options = vec![
-                UiOption {
-                    value: "true".to_string(),
-                    label: "Yes".to_string(),
-                },
-                UiOption {
-                    value: "false".to_string(),
-                    label: "No".to_string(),
-                },
-            ];
-        }
-    }
 }
 
 fn default_true() -> bool {
